@@ -84,6 +84,19 @@ const AuditLogSchema = new Schema(
   { versionKey: false }
 );
 
+const ChunkBlobSchema = new Schema(
+  {
+    _id: { type: String, required: true }, // "<node_id>:<chunk_id>"
+    node_id: { type: String, required: true, index: true },
+    chunk_id: { type: String, required: true, index: true },
+    data: { type: Buffer, required: true },
+    sha256: { type: String, required: true },
+    size_bytes: { type: Number, required: true },
+    created_at: { type: Date, default: Date.now },
+  },
+  { versionKey: false }
+);
+
 export const UserModel = mongoose.models.User || mongoose.model('User', UserSchema);
 export const BucketModel = mongoose.models.Bucket || mongoose.model('Bucket', BucketSchema);
 export const ObjectModel = mongoose.models.Object || mongoose.model('Object', ObjectSchema);
@@ -91,3 +104,5 @@ export const StorageNodeModel =
   mongoose.models.StorageNode || mongoose.model('StorageNode', StorageNodeSchema);
 export const AuditLogModel =
   mongoose.models.AuditLog || mongoose.model('AuditLog', AuditLogSchema);
+export const ChunkBlobModel =
+  mongoose.models.ChunkBlob || mongoose.model('ChunkBlob', ChunkBlobSchema);
