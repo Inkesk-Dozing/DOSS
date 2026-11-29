@@ -44,7 +44,7 @@ sequenceDiagram
 ### Issue 162: Expose Prometheus `/metrics` HTTP Endpoint on Storage Nodes
 - **Labels:** `phase:9-oss-observability`, `area:observability`, `priority:P1` | **Milestone:** M9 | **Cost:** `$0`
 - **Context & Problem:** Track per-node disk IOPS, chunk counts, and verification failures independently.
-- **Technical Specs:** Serve lightweight Axum/Hyper `/metrics` on port `9100` inside `vaultmesh-node`.
+- **Technical Specs:** Serve lightweight Axum/Hyper `/metrics` on port `9100` inside `DOSS-node`.
 - **Acceptance Criteria:**
   - Prometheus scrapes all 3+ storage nodes cleanly.
 
@@ -86,7 +86,7 @@ sequenceDiagram
 ### Issue 168: Implement Envelope Encryption-at-Rest (AES-256-GCM)
 - **Labels:** `phase:9-oss-observability`, `area:security`, `priority:P0` | **Milestone:** M9 | **Cost:** `$0`
 - **Context & Problem:** Raw `.chunk` files on storage node disks should be unreadable if a disk is stolen.
-- **Technical Specs:** Generate per-object 256-bit DEK, encrypt chunks with `aes-gcm` (random 96-bit nonce), and wrap DEK with `VAULTMESH_MASTER_KEY` (KEK).
+- **Technical Specs:** Generate per-object 256-bit DEK, encrypt chunks with `aes-gcm` (random 96-bit nonce), and wrap DEK with `DOSS_MASTER_KEY` (KEK).
 - **Acceptance Criteria:**
   - Inspecting `.chunk` files on disk reveals high-entropy ciphertext only.
 
@@ -128,7 +128,7 @@ sequenceDiagram
 ### Issue 174: Add Alerting Rules (`prometheus-alerts.yml`) for Node Down & Disk > 85%
 - **Labels:** `phase:9-oss-observability`, `area:observability`, `priority:P2` | **Milestone:** M9 | **Cost:** `$0`
 - **Context & Problem:** Proactive alerts before cluster runs out of space or redundancy.
-- **Technical Specs:** Define free Prometheus alert rules (`VaultMeshNodeOffline`, `VaultMeshDiskHigh`, `VaultMesh5xxSpike`) routed to open-source Alertmanager/webhook.
+- **Technical Specs:** Define free Prometheus alert rules (`DOSSNodeOffline`, `DOSSDiskHigh`, `DOSS5xxSpike`) routed to open-source Alertmanager/webhook.
 - **Acceptance Criteria:**
   - Triggers alert within 30s of simulated node failure.
 

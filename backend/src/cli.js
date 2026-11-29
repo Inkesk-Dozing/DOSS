@@ -1,6 +1,6 @@
 import 'dotenv/config';
 
-const apiBase = process.env.VAULTMESH_API_URL || 'http://localhost:8080';
+const apiBase = process.env.DOSS_API_URL || 'http://localhost:8080';
 const [, , command, ...args] = process.argv;
 
 async function main() {
@@ -11,7 +11,7 @@ async function main() {
       break;
     }
     case 'nodes': {
-      const token = args[0] || process.env.VAULTMESH_TOKEN;
+      const token = args[0] || process.env.DOSS_TOKEN;
       if (!token) {
         console.error('Usage: npm run cli -- nodes <JWT_TOKEN>');
         process.exit(1);
@@ -34,7 +34,7 @@ async function main() {
       break;
     }
     default: {
-      console.log('VaultMesh CLI (Node.js Process & CLI)');
+      console.log('DOSS CLI (Node.js Process & CLI)');
       console.log('Commands:');
       console.log('  npm run cli -- health            Check control-plane health');
       console.log('  npm run cli -- nodes <JWT_TOKEN> List storage nodes');

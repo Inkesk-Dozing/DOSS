@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TD
-    Auth["Login / Register View"] -->|JWT in localStorage| Shell["VaultMesh Console Shell"]
+    Auth["Login / Register View"] -->|JWT in localStorage| Shell["DOSS Console Shell"]
     Shell -->|Tab 1| Drive["Object Drive & Buckets"]
     Shell -->|Tab 2| Usage["Storage Usage & Quota Dashboard"]
     Shell -->|Tab 3| Cluster["Live Node Health Monitor"]
@@ -70,7 +70,7 @@ sequenceDiagram
 ### Issue 46: Add One-Click Demo User & Demo Admin Credential Buttons
 - **Labels:** `phase:3-frontend`, `area:ux`, `priority:P1` | **Milestone:** M3 | **Cost:** `$0`
 - **Context & Problem:** Evaluators testing RBAC shouldn't have to memorize seeded credentials.
-- **Technical Specs:** Add `Demo User` (`user@vaultmesh.io` / `User@123`) and `Demo Admin` (`admin@vaultmesh.io` / `Admin@123`) quick-fill buttons on the login card.
+- **Technical Specs:** Add `Demo User` (`user@DOSS.io` / `User@123`) and `Demo Admin` (`admin@DOSS.io` / `Admin@123`) quick-fill buttons on the login card.
 - **Acceptance Criteria:**
   - [x] Clicking either button populates email, password, and switches to Sign In mode.
 

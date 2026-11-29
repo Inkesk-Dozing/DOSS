@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TB
-    subgraph DockerCompose["Docker Compose Network (vaultmesh-net)"]
+    subgraph DockerCompose["Docker Compose Network (DOSS-net)"]
         Web["web (Nginx :3000 -> :80)"] -->|REST API| CP["control-plane (Express :8080)"]
         CP -->|Mongoose| PG["mongo:7 (:27017)"]
         CP -->|gRPC| SN1["storage-node-1 (:50051)"]
@@ -61,7 +61,7 @@ sequenceDiagram
 - **Acceptance Criteria:**
   - [x] Persistent Docker volumes preserve DB rows and `.chunk` files across restarts.
 
-### Issue 64: Configure Vitest + Supertest Test Harness (`vaultmesh.test.ts`)
+### Issue 64: Configure Vitest + Supertest Test Harness (`DOSS.test.ts`)
 - **Labels:** `phase:4-delivery`, `area:testing`, `priority:P0` | **Milestone:** M4 | **Cost:** `$0`
 - **Context & Problem:** Automated regression tests must run fast without requiring external Docker/Postgres daemons.
 - **Technical Specs:** Configure `vitest run` in `backend/package.json` with Supertest against `createApp()` and `InMemoryMetadataStore`.

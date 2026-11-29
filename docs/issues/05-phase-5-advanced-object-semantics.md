@@ -123,7 +123,7 @@ flowchart LR
 
 ### Issue 93: Add Custom Key-Value Object Metadata Tags (`x-amz-meta-*`)
 - **Labels:** `phase:5-semantics`, `area:api`, `priority:P2` | **Milestone:** M5 | **Cost:** `$0`
-- **Context & Problem:** Applications attach domain tags (e.g., `project=vaultmesh`, `env=prod`) to stored objects.
+- **Context & Problem:** Applications attach domain tags (e.g., `project=DOSS`, `env=prod`) to stored objects.
 - **Technical Specs:** Add `metadata JSONB DEFAULT '{}'` column to `objects` and `PATCH /api/objects/:id/metadata` endpoint.
 - **Acceptance Criteria:**
   - Metadata headers echo back on `HEAD` and `GET` responses.
@@ -144,10 +144,10 @@ flowchart LR
 
 ### Issue 96: Build S3-Compatible REST Adapter (`/s3/:bucket/:key`)
 - **Labels:** `phase:5-semantics`, `area:compatibility`, `priority:P2` | **Milestone:** M5 | **Cost:** `$0`
-- **Context & Problem:** Supporting standard S3 path-style endpoints lets tools like `curl` and AWS SDKs (pointed at `endpoint: http://localhost:8080/s3`) interoperate with VaultMesh.
+- **Context & Problem:** Supporting standard S3 path-style endpoints lets tools like `curl` and AWS SDKs (pointed at `endpoint: http://localhost:8080/s3`) interoperate with DOSS.
 - **Technical Specs:** Map `PUT /s3/:bucket/:key`, `GET /s3/:bucket/:key`, `HEAD /s3/:bucket/:key`, `DELETE /s3/:bucket/:key`, and XML `ListObjectsV2` responses.
 - **Acceptance Criteria:**
-  - Standard S3 CLI/SDK upload & download works against local VaultMesh.
+  - Standard S3 CLI/SDK upload & download works against local DOSS.
 
 ### Issue 97: Add Orphan Chunk Garbage Collector Job
 - **Labels:** `phase:5-semantics`, `area:reliability`, `priority:P1` | **Milestone:** M5 | **Cost:** `$0`

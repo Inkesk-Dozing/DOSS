@@ -85,7 +85,7 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
 
   it('registers user, enforces RBAC, uploads/replicates/verifies/downloads file', async () => {
     const reg = await request(app).post('/api/auth/register').send({
-      email: 'alice@vaultmesh.io',
+      email: 'alice@DOSS.io',
       full_name: 'Alice',
       password: 'password123',
     });

@@ -1,6 +1,6 @@
-# VaultMesh — Industry-Standard 200-Issue Engineering Roadmap
+# DOSS — Industry-Standard 200-Issue Engineering Roadmap
 
-> **100% Free & Open-Source Guarantee:** Every phase, library, database, and observability tool in VaultMesh — from **Core Platform Delivery (Phases 1–4)** to the **High-Throughput Rust & Erasure-Coded Architecture (Phases 6–10)** — runs on **zero-cost open-source software** (MIT / Apache-2.0 / SSPL-MongoDB / BSD) with **no paid cloud SaaS or proprietary dependencies**.
+> **100% Free & Open-Source Guarantee:** Every phase, library, database, and observability tool in DOSS — from **Core Platform Delivery (Phases 1–4)** to the **High-Throughput Rust & Erasure-Coded Architecture (Phases 6–10)** — runs on **zero-cost open-source software** (MIT / Apache-2.0 / SSPL-MongoDB / BSD) with **no paid cloud SaaS or proprietary dependencies**.
 
 ---
 

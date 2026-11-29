@@ -8,8 +8,8 @@ let cachedApp = null;
 
 async function seedDefaults(store) {
   const accounts = [
-    ['admin@vaultmesh.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
-    ['user@vaultmesh.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
+    ['admin@DOSS.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
+    ['user@DOSS.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
   ];
   for (const [email, fullName, password, role, quota] of accounts) {
     const existing = await store.findUserByEmail(email);
@@ -55,7 +55,7 @@ async function getApp() {
     store,
     nodePool,
     jwtSecret:
-      process.env.JWT_SECRET || 'vaultmesh-super-secret-jwt-key-change-in-production',
+      process.env.JWT_SECRET || 'DOSS-super-secret-jwt-key-change-in-production',
     chunkSizeBytes: Number(process.env.CHUNK_SIZE_BYTES || 262_144),
     replicationFactor: Number(process.env.REPLICATION_FACTOR || 2),
   });

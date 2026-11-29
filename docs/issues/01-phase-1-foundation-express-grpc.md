@@ -53,7 +53,7 @@ sequenceDiagram
 ### Issue 3: Author `proto/storage.proto` gRPC Service Contract
 - **Labels:** `phase:1-foundation`, `area:grpc`, `priority:P0` | **Milestone:** M1 | **Cost:** `$0`
 - **Context & Problem:** Control Plane and Storage Nodes need a strongly typed, language-agnostic binary RPC contract so nodes can later be upgraded to Rust without changing the Control Plane protocol.
-- **Technical Specs:** Define `vaultmesh.storage.v1.StorageNode` with `PutChunk`, `GetChunk`, `DeleteChunk`, `VerifyChunk`, and `Heartbeat` RPCs and request/response messages in `proto/storage.proto`.
+- **Technical Specs:** Define `DOSS.storage.v1.StorageNode` with `PutChunk`, `GetChunk`, `DeleteChunk`, `VerifyChunk`, and `Heartbeat` RPCs and request/response messages in `proto/storage.proto`.
 - **Acceptance Criteria:**
   - [x] Dynamic loader (`src/services/protoLoader.ts`) resolves `storage.proto` from both `src/` and `dist/`.
 
@@ -151,7 +151,7 @@ sequenceDiagram
 ### Issue 17: Seed Default Demo User & Admin Accounts on Startup
 - **Labels:** `phase:1-foundation`, `area:ops`, `priority:P1` | **Milestone:** M1 | **Cost:** `$0`
 - **Context & Problem:** Evaluators and developers need working User and Admin accounts immediately on first boot.
-- **Technical Specs:** Idempotently seed `admin@vaultmesh.io` (`Admin@123`, `10 GiB` quota) and `user@vaultmesh.io` (`User@123`, `1 GiB` quota) with `default-drive` buckets in `src/server.ts`.
+- **Technical Specs:** Idempotently seed `admin@DOSS.io` (`Admin@123`, `10 GiB` quota) and `user@DOSS.io` (`User@123`, `1 GiB` quota) with `default-drive` buckets in `src/server.ts`.
 - **Acceptance Criteria:**
   - [x] Re-running startup does not duplicate seeded accounts or fail.
 

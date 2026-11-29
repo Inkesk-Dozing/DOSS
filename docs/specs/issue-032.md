@@ -1,4 +1,4 @@
-# Implementation Specification: [Issue #032] Expose `X-VaultMesh-SHA256` & `Content-Disposition` Headers
+# Implementation Specification: [Issue #032] Expose `X-DOSS-SHA256` & `Content-Disposition` Headers
 
 - **Issue:** #32
 - **Milestone:** M2: Storage & Replication

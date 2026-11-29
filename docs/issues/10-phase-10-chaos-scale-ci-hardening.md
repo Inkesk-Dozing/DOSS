@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TD
-    K6["k6 Open-Source Load Generator (100 VUs)"] -->|Concurrent Uploads/Downloads| CP["VaultMesh Control Plane"]
+    K6["k6 Open-Source Load Generator (100 VUs)"] -->|Concurrent Uploads/Downloads| CP["DOSS Control Plane"]
     Chaos["Chaos Script (docker kill storage-node-2)"] -->|Inject Failure Mid-Load| SN2["Storage Node 2"]
     CP -->|Failover & Read-Repair| SN1["Storage Node 1"]
     CP -->|Failover & Read-Repair| SN3["Storage Node 3"]
@@ -23,7 +23,7 @@ sequenceDiagram
     participant PG as PostgreSQL 16
     participant Local as Local / Offsite Backup Dir
     Ops->>PG: pg_dump --format=custom --compress=9
-    PG-->>Local: vaultmesh_YYYYMMDD.dump + SHA-256
+    PG-->>Local: DOSS_YYYYMMDD.dump + SHA-256
     Ops->>PG: Verify Restore in Ephemeral Test Container
     PG-->>Ops: Row Count & Integrity Verified
 ```
@@ -78,13 +78,13 @@ sequenceDiagram
 - **Acceptance Criteria:**
   - Restored DB passes integrity queries cleanly.
 
-### Issue 187: Add `vaultmesh-cli` Developer & Admin CLI Tool
+### Issue 187: Add `DOSS-cli` Developer & Admin CLI Tool
 
 - **Labels:** `phase:10-hardening`, `area:tooling`, `priority:P2` | **Milestone:** M10 | **Cost:** `$0`
-- **Context & Problem:** Power users and CI pipelines prefer CLI commands (`vaultmesh cp`, `vaultmesh ls`, `vaultmesh verify`) over `curl`.
-- **Technical Specs:** Build lightweight CLI wrapper over the VaultMesh REST API supporting `~/.vaultmeshrc` credentials.
+- **Context & Problem:** Power users and CI pipelines prefer CLI commands (`DOSS cp`, `DOSS ls`, `DOSS verify`) over `curl`.
+- **Technical Specs:** Build lightweight CLI wrapper over the DOSS REST API supporting `~/.DOSSrc` credentials.
 - **Acceptance Criteria:**
-  - `vaultmesh cp ./file.bin vm://my-bucket/file.bin` uploads and verifies SHA-256.
+  - `DOSS cp ./file.bin vm://my-bucket/file.bin` uploads and verifies SHA-256.
 
 ### Issue 188: Add Frontend E2E Browser Tests with Playwright (Open-Source)
 
