@@ -1,0 +1,379 @@
+import { v4 as uuidv4 } from 'uuid';
+import { clusterEvents } from '../events/clusterEvents.js';
+import { selectNodesForChunk, sha256Hex, splitIntoChunks } from '../services/chunker.js';
+
+async function reassembleObject(cfg, obj) {
+  const chunks = await cfg.store.getChunksForObject(obj.id);
+  const parts = [];
+
+  for (const chunk of chunks) {
+    let fetched = null;
+    for (const nodeId of chunk.node_ids) {
+      try {
+        const res = await cfg.nodePool.getChunk(nodeId, chunk.id);
+        if (res.sha256 === chunk.sha256 && sha256Hex(res.data) === chunk.sha256) {
+          fetched = res.data;
+          break;
+        }
+      } catch {
+        // Failover to next replica
+      }
+    }
+    if (!fetched) throw new Error(`No healthy replica found for chunk ${chunk.id}`);
+    parts.push(fetched);
+  }
+
+  const full = Buffer.concat(parts);
+  if (sha256Hex(full) !== obj.sha256) {
+    throw new Error('Reassembled object failed whole-file SHA-256 integrity check');
+  }
+  return full;
+}
+
+export function createStorageController(cfg) {
+  const { store, nodePool } = cfg;
+
+  const logAction = async (actorId, actorEmail, action, resource, details) => {
+    const entry = {
+      id: uuidv4(),
+      actor_id: actorId,
+      actor_email: actorEmail,
+      action,
+      resource,
+      details,
+      created_at: new Date().toISOString(),
+    };
+    await store.appendAuditLog(entry);
+    clusterEvents.emit('audit:new', entry);
+  };
+
+  return {
+    async getUsageDashboard(req, res) {
+      const stats = await store.getUsageDashboard(req.user.id);
+      res.json({ success: true, message: 'Usage dashboard retrieved', data: stats });
+    },
+
+    async listBuckets(req, res) {
+      const buckets = await store.listBucketsForUser(req.user.id);
+      res.json({ success: true, message: 'Buckets listed', data: buckets });
+    },
+
+    async createBucket(req, res) {
+      const name = String(req.body?.name || '')
+        .trim()
+        .toLowerCase();
+      if (name.length < 3 || !/^[a-z0-9-]+$/.test(name)) {
+        res.status(400).json({
+          success: false,
+          message: 'Bucket name must be >=3 chars (lowercase alphanumeric or hyphen)',
+        });
+        return;
+      }
+      const visibility = req.body?.visibility === 'public' ? 'public' : 'private';
+
+      try {
+        const created = await store.createBucket({
+          id: uuidv4(),
+          owner_id: req.user.id,
+          name,
+          visibility,
+          created_at: new Date().toISOString(),
+        });
+        await logAction(req.user.id, req.user.email, 'BUCKET_CREATE', created.id, `Created bucket '${name}'`);
+        res.status(201).json({ success: true, message: 'Bucket created', data: created });
+      } catch (err) {
+        res.status(409).json({ success: false, message: err?.message || 'Conflict' });
+      }
+    },
+
+    async deleteBucket(req, res) {
+      const bucket = await store.getBucket(String(req.params.bucketId));
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      if (bucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const objects = await store.listObjectsInBucket(bucket.id);
+      for (const obj of objects) {
+        const chunks = await store.getChunksForObject(obj.id);
+        for (const c of chunks) {
+          for (const nodeId of c.node_ids) {
+            await nodePool.deleteChunk(nodeId, c.id).catch(() => {});
+          }
+        }
+      }
+
+      await store.deleteBucket(bucket.id);
+      await logAction(req.user.id, req.user.email, 'BUCKET_DELETE', bucket.id, `Deleted bucket '${bucket.name}'`);
+      res.json({ success: true, message: 'Bucket deleted' });
+    },
+
+    async listObjects(req, res) {
+      const bucket = await store.getBucket(String(req.params.bucketId));
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      if (bucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      const objects = await store.listObjectsInBucket(bucket.id);
+      res.json({ success: true, message: 'Objects listed', data: objects });
+    },
+
+    async uploadObject(req, res) {
+      const bucket = await store.getBucket(String(req.params.bucketId));
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      if (bucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ success: false, message: "Missing 'file' multipart field" });
+        return;
+      }
+
+      const data = req.file.buffer;
+      const totalSize = data.length;
+      const usage = await store.getUsageDashboard(req.user.id);
+      if (usage.used_bytes + totalSize > usage.quota_bytes) {
+        res.status(413).json({ success: false, message: 'Storage quota exceeded' });
+        return;
+      }
+
+      const nodes = await nodePool.sweepHeartbeats(store);
+      clusterEvents.emit('node:health', nodes);
+      const healthyNodes = nodes.filter((n) => n.status === 'HEALTHY').map((n) => n.node_id);
+      if (healthyNodes.length === 0) {
+        res.status(503).json({
+          success: false,
+          message: 'No healthy storage nodes available to accept chunks',
+        });
+        return;
+      }
+
+      const objectId = uuidv4();
+      const fileSha256 = sha256Hex(data);
+      const rawChunks = splitIntoChunks(data, cfg.chunkSizeBytes);
+      const rf = Math.max(1, Math.min(cfg.replicationFactor, healthyNodes.length));
+      const chunkMetas = [];
+
+      for (const chunk of rawChunks) {
+        const chunkId = `${objectId}-c${chunk.index}`;
+        const targets = selectNodesForChunk(healthyNodes, chunk.index, rf);
+        const storedNodes = [];
+
+        for (const nodeId of targets) {
+          try {
+            await nodePool.putChunk(nodeId, chunkId, chunk.data, chunk.sha256);
+            storedNodes.push(nodeId);
+          } catch {
+            // Continue attempting remaining replicas
+          }
+        }
+
+        if (storedNodes.length === 0) {
+          res.status(502).json({
+            success: false,
+            message: `Failed to persist chunk ${chunk.index} to any storage node`,
+          });
+          return;
+        }
+
+        chunkMetas.push({
+          id: chunkId,
+          object_id: objectId,
+          chunk_index: chunk.index,
+          size_bytes: chunk.data.length,
+          sha256: chunk.sha256,
+          node_ids: storedNodes,
+        });
+      }
+
+      const isPublic =
+        req.body?.is_public === 'true' ||
+        req.body?.is_public === '1' ||
+        bucket.visibility === 'public';
+
+      const obj = {
+        id: objectId,
+        bucket_id: bucket.id,
+        owner_id: req.user.id,
+        key: req.file.originalname || `object-${objectId}.bin`,
+        content_type: req.file.mimetype || 'application/octet-stream',
+        size_bytes: totalSize,
+        sha256: fileSha256,
+        chunk_count: chunkMetas.length,
+        replication_factor: rf,
+        is_public: isPublic,
+        created_at: new Date().toISOString(),
+      };
+
+      await store.createObject(obj, chunkMetas);
+      await logAction(
+        req.user.id,
+        req.user.email,
+        'OBJECT_UPLOAD',
+        objectId,
+        `Uploaded '${obj.key}' (${totalSize} bytes, RF=${rf})`
+      );
+      clusterEvents.emit('object:uploaded', obj);
+
+      res.status(201).json({
+        success: true,
+        message: 'Object uploaded and replicated',
+        data: obj,
+      });
+    },
+
+    async downloadObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (!obj.is_public && obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Access denied' });
+        return;
+      }
+
+      try {
+        const data = await reassembleObject(cfg, obj);
+        res.setHeader('Content-Type', obj.content_type);
+        res.setHeader('Content-Disposition', `attachment; filename="${obj.key}"`);
+        res.setHeader('X-VaultMesh-SHA256', obj.sha256);
+        res.send(data);
+      } catch (err) {
+        res.status(502).json({ success: false, message: err?.message || 'Download failed' });
+      }
+    },
+
+    async downloadPublicObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (!obj.is_public) {
+        res.status(403).json({ success: false, message: 'Object is private; authentication required' });
+        return;
+      }
+      try {
+        const data = await reassembleObject(cfg, obj);
+        res.setHeader('Content-Type', obj.content_type);
+        res.setHeader('Content-Disposition', `attachment; filename="${obj.key}"`);
+        res.setHeader('X-VaultMesh-SHA256', obj.sha256);
+        res.send(data);
+      } catch (err) {
+        res.status(502).json({ success: false, message: err?.message || 'Download failed' });
+      }
+    },
+
+    async verifyObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const chunks = await store.getChunksForObject(obj.id);
+      const results = [];
+
+      for (const c of chunks) {
+        const nodeStatuses = [];
+        let healthyReplicas = 0;
+
+        for (const nodeId of c.node_ids) {
+          try {
+            const v = await nodePool.verifyChunk(nodeId, c.id, c.sha256);
+            if (v.exists && v.valid) healthyReplicas++;
+            nodeStatuses.push({
+              node_id: nodeId,
+              exists: v.exists,
+              valid: v.valid,
+              actual_sha256: v.actual_sha256,
+            });
+          } catch {
+            nodeStatuses.push({
+              node_id: nodeId,
+              exists: false,
+              valid: false,
+              actual_sha256: 'UNREACHABLE',
+            });
+          }
+        }
+
+        results.push({
+          chunk_id: c.id,
+          chunk_index: c.chunk_index,
+          expected_sha256: c.sha256,
+          healthy_replicas: healthyReplicas,
+          total_replicas: c.node_ids.length,
+          node_statuses: nodeStatuses,
+        });
+      }
+
+      res.json({
+        success: true,
+        message: 'Object integrity verification complete',
+        data: results,
+      });
+    },
+
+    async updateObjectVisibility(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const isPublic = Boolean(req.body?.is_public);
+      await store.setObjectVisibility(obj.id, isPublic);
+      res.json({
+        success: true,
+        message: 'Object visibility updated',
+        data: { object_id: obj.id, is_public: isPublic },
+      });
+    },
+
+    async deleteObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const chunks = await store.getChunksForObject(obj.id);
+      for (const c of chunks) {
+        for (const nodeId of c.node_ids) {
+          await nodePool.deleteChunk(nodeId, c.id).catch(() => {});
+        }
+      }
+
+      await store.deleteObject(obj.id);
+      await logAction(req.user.id, req.user.email, 'OBJECT_DELETE', obj.id, `Deleted '${obj.key}'`);
+      clusterEvents.emit('object:deleted', { id: obj.id, bucket_id: obj.bucket_id });
+      res.json({ success: true, message: 'Object deleted' });
+    },
+  };
+}
