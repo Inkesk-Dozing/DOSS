@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package vaultmesh.storage.v1;
+
+service StorageNode {
+  // Store a raw data chunk and verify its SHA-256 checksum on arrival
+  rpc PutChunk (PutChunkRequest) returns (PutChunkResponse);
+  // Retrieve a raw data chunk by ID
+  rpc GetChunk (GetChunkRequest) returns (GetChunkResponse);
+  // Delete a chunk from this node
+  rpc DeleteChunk (DeleteChunkRequest) returns (DeleteChunkResponse);
+  // Verify stored chunk integrity against expected SHA-256 checksum
+  rpc VerifyChunk (VerifyChunkRequest) returns (VerifyChunkResponse);
+  // Report node health, capacity, and stored chunk metrics
+  rpc Heartbeat (HeartbeatRequest) returns (HeartbeatResponse);
+}
+
+message PutChunkRequest {
+  string chunk_id = 1;
+  bytes data = 2;
+  string sha256 = 3;
+}
+
+message PutChunkResponse {
+  bool success = 1;
+  string chunk_id = 2;
+  uint64 size_bytes = 3;
+  string sha256 = 4;
+  string error = 5;
+}
+
+message GetChunkRequest {
+  string chunk_id = 1;
+}
+
+message GetChunkResponse {
+  bool found = 1;
+  bytes data = 2;
+  string sha256 = 3;
+  string error = 4;
+}
+
+message DeleteChunkRequest {
+  string chunk_id = 1;
+}
+
+message DeleteChunkResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+message VerifyChunkRequest {
+  string chunk_id = 1;
+  string expected_sha256 = 2;
+}
+
+message VerifyChunkResponse {
+  bool exists = 1;
+  bool valid = 2;
+  string actual_sha256 = 3;
+}
+
+message HeartbeatRequest {
+  string requester = 1;
+}
+
+message HeartbeatResponse {
+  string node_id = 1;
+  string status = 2;
+  uint64 chunk_count = 3;
+  uint64 used_bytes = 4;
+  uint64 capacity_bytes = 5;
+  uint64 uptime_seconds = 6;
+}
