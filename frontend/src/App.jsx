@@ -3,10 +3,13 @@ import { io } from 'socket.io-client';
 import {
   Activity,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Database,
   Download,
   FileText,
+  Folder,
   FolderPlus,
   Globe,
   HardDrive,
@@ -54,6 +57,9 @@ export default function App() {
   const [nodes, setNodes] = useState([]);
   const [allUsers, setAllUsers] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [storageTree, setStorageTree] = useState([]);
+  const [expandedUsers, setExpandedUsers] = useState({});
+  const [expandedBuckets, setExpandedBuckets] = useState({});
   const [newNodeId, setNewNodeId] = useState('');
   const [newNodeAddr, setNewNodeAddr] = useState('');
 
@@ -123,9 +129,14 @@ export default function App() {
         setObjects([]);
       }
       if (role === 'admin') {
-        const [uList, logs] = await Promise.all([api.listUsers(tok), api.listAuditLogs(tok)]);
+        const [uList, logs, tree] = await Promise.all([
+          api.listUsers(tok),
+          api.listAuditLogs(tok),
+          api.getAdminStorageTree(tok),
+        ]);
         setAllUsers(uList);
         setAuditLogs(logs);
+        setStorageTree(tree);
       }
     } catch (e) {
       setError(e.message);
@@ -821,6 +832,154 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <div className="doss-card rounded-2xl p-5">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Tenant Storage Tree Explorer</h3>
+                  <p className="text-xs text-zinc-400">
+                    Expand any tenant to inspect their buckets and uploaded objects
+                  </p>
+                </div>
+                <button
+                  onClick={() => api.getAdminStorageTree(token).then(setStorageTree)}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs cursor-pointer"
+                >
+                  Refresh Tree
+                </button>
+              </div>
+              <div className="space-y-2">
+                {storageTree.map((u) => {
+                  const uOpen = Boolean(expandedUsers[u.id]);
+                  return (
+                    <div
+                      key={u.id}
+                      className="rounded-xl bg-zinc-950/70 border border-white/5 overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedUsers((prev) => ({ ...prev, [u.id]: !prev[u.id] }))
+                        }
+                        className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs hover:bg-white/[0.03] cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          {uOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+                          )}
+                          <Users className="w-3.5 h-3.5 text-indigo-400" />
+                          <span className="font-medium text-zinc-100">{u.email}</span>
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                            {u.role}
+                          </span>
+                        </div>
+                        <span className="font-mono text-zinc-400">
+                          {u.buckets.length} buckets · {formatBytes(u.used_bytes)} /{' '}
+                          {formatBytes(u.quota_bytes)}
+                        </span>
+                      </button>
+
+                      {uOpen && (
+                        <div className="pl-7 pr-3 pb-3 space-y-1.5 border-t border-white/5 pt-2">
+                          {u.buckets.length === 0 ? (
+                            <p className="text-xs text-zinc-500 pl-2">No buckets</p>
+                          ) : (
+                            u.buckets.map((b) => {
+                              const bOpen = Boolean(expandedBuckets[b.id]);
+                              return (
+                                <div
+                                  key={b.id}
+                                  className="rounded-lg bg-zinc-900/60 border border-white/5"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedBuckets((prev) => ({
+                                        ...prev,
+                                        [b.id]: !prev[b.id],
+                                      }))
+                                    }
+                                    className="w-full flex items-center justify-between px-3 py-2 text-xs hover:bg-white/[0.03] cursor-pointer"
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      {bOpen ? (
+                                        <ChevronDown className="w-3 h-3 text-zinc-400" />
+                                      ) : (
+                                        <ChevronRight className="w-3 h-3 text-zinc-400" />
+                                      )}
+                                      <Folder className="w-3.5 h-3.5 text-amber-400" />
+                                      <span className="font-mono text-zinc-200">{b.name}</span>
+                                    </div>
+                                    <span className="font-mono text-zinc-400">
+                                      {b.objects.length} objects · {formatBytes(b.used_bytes)}
+                                    </span>
+                                  </button>
+
+                                  {bOpen && (
+                                    <div className="pl-7 pr-2 pb-2 space-y-1">
+                                      {b.objects.length === 0 ? (
+                                        <p className="text-[11px] text-zinc-500 py-1">Empty bucket</p>
+                                      ) : (
+                                        b.objects.map((o) => (
+                                          <div
+                                            key={o.id}
+                                            className="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-zinc-950/80 text-[11px]"
+                                          >
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              <FileText className="w-3 h-3 text-zinc-400 shrink-0" />
+                                              <span className="truncate text-zinc-200 font-medium">
+                                                {o.key}
+                                              </span>
+                                              <span className="font-mono text-zinc-500">
+                                                {formatBytes(o.size_bytes)} · {o.chunk_count}c/RF=
+                                                {o.replication_factor}
+                                              </span>
+                                            </div>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              <button
+                                                onClick={() => handleVerify(o)}
+                                                className="p-1 hover:bg-white/5 text-emerald-400 rounded cursor-pointer"
+                                                title="Verify integrity"
+                                              >
+                                                <ShieldCheck className="w-3.5 h-3.5" />
+                                              </button>
+                                              <button
+                                                onClick={() => api.downloadObject(token, o.id, o.key)}
+                                                className="p-1 hover:bg-white/5 text-indigo-400 rounded cursor-pointer"
+                                                title="Download"
+                                              >
+                                                <Download className="w-3.5 h-3.5" />
+                                              </button>
+                                              <button
+                                                onClick={() =>
+                                                  api
+                                                    .deleteObject(token, o.id)
+                                                    .then(() => loadAll(token, user.role))
+                                                }
+                                                className="p-1 hover:bg-white/5 text-rose-400 rounded cursor-pointer"
+                                                title="Delete"
+                                              >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                              </button>
+                                            </div>
+                                          </div>
+                                        ))
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="doss-card rounded-2xl p-5">

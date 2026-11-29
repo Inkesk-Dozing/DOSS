@@ -105,6 +105,11 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(adminRes.status).toBe(403);
 
+    const treeForbiddenRes = await request(app)
+      .get('/api/admin/storage-tree')
+      .set('Authorization', `Bearer ${token}`);
+    expect(treeForbiddenRes.status).toBe(403);
+
     const bucketRes = await request(app)
       .post('/api/buckets')
       .set('Authorization', `Bearer ${token}`)

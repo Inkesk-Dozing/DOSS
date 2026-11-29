@@ -202,6 +202,38 @@ export class InMemoryMetadataStore {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, Math.max(1, limit));
   }
+
+  async getAdminStorageTree() {
+    const users = Array.from(this.users.values()).sort((a, b) =>
+      a.created_at.localeCompare(b.created_at)
+    );
+    return users.map((u) => {
+      const userBuckets = Array.from(this.buckets.values())
+        .filter((b) => b.owner_id === u.id)
+        .map((b) => {
+          const objs = Array.from(this.objects.values())
+            .filter((o) => o.bucket_id === b.id)
+            .sort((a, b2) => b2.created_at.localeCompare(a.created_at));
+          return {
+            id: b.id,
+            name: b.name,
+            visibility: b.visibility,
+            used_bytes: objs.reduce((acc, o) => acc + o.size_bytes, 0),
+            objects: objs,
+          };
+        });
+      const used_bytes = userBuckets.reduce((acc, b) => acc + b.used_bytes, 0);
+      return {
+        id: u.id,
+        email: u.email,
+        full_name: u.full_name,
+        role: u.role,
+        quota_bytes: u.quota_bytes,
+        used_bytes,
+        buckets: userBuckets,
+      };
+    });
+  }
 }
 
 export class MongoMetadataStore {
@@ -559,5 +591,72 @@ export class MongoMetadataStore {
       details: d.details,
       created_at: new Date(d.created_at).toISOString(),
     }));
+  }
+
+  async getAdminStorageTree() {
+    const rows = await UserModel.aggregate([
+      {
+        $lookup: {
+          from: 'buckets',
+          localField: '_id',
+          foreignField: 'owner_id',
+          as: 'buckets',
+        },
+      },
+      {
+        $lookup: {
+          from: 'objects',
+          localField: '_id',
+          foreignField: 'owner_id',
+          as: 'all_objects',
+        },
+      },
+      { $sort: { created_at: 1 } },
+    ]);
+
+    return rows.map((u) => {
+      const objsByBucket = new Map();
+      for (const o of u.all_objects || []) {
+        const list = objsByBucket.get(o.bucket_id) || [];
+        list.push({
+          id: o._id,
+          bucket_id: o.bucket_id,
+          owner_id: o.owner_id,
+          key: o.key,
+          content_type: o.content_type,
+          size_bytes: Number(o.size_bytes),
+          sha256: o.sha256,
+          chunk_count: Number(o.chunk_count),
+          replication_factor: Number(o.replication_factor),
+          is_public: Boolean(o.is_public),
+          created_at: new Date(o.created_at).toISOString(),
+        });
+        objsByBucket.set(o.bucket_id, list);
+      }
+
+      const buckets = (u.buckets || []).map((b) => {
+        const objs = (objsByBucket.get(b._id) || []).sort((a, b2) =>
+          b2.created_at.localeCompare(a.created_at)
+        );
+        return {
+          id: b._id,
+          name: b.name,
+          visibility: b.visibility,
+          used_bytes: objs.reduce((acc, o) => acc + o.size_bytes, 0),
+          objects: objs,
+        };
+      });
+
+      const used_bytes = buckets.reduce((acc, b) => acc + b.used_bytes, 0);
+      return {
+        id: u._id,
+        email: u.email,
+        full_name: u.full_name,
+        role: u.role,
+        quota_bytes: Number(u.quota_bytes),
+        used_bytes,
+        buckets,
+      };
+    });
   }
 }
