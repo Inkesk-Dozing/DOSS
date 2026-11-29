@@ -1,0 +1,180 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import * as grpc from '@grpc/grpc-js';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from './app.js';
+import { selectNodesForChunk, sha256Hex, splitIntoChunks } from './services/chunker.js';
+import { NodePool } from './services/nodePool.js';
+import { createGrpcStorageServer, LocalStorageNodeHandler } from './storageNode.js';
+import { InMemoryMetadataStore } from './store/index.js';
+
+describe('Chunker & Replication Placement', () => {
+  it('splits payload into chunks and preserves SHA-256 on reassembly', () => {
+    const payload = Buffer.alloc(5000, 42);
+    const fullSha = sha256Hex(payload);
+    const chunks = splitIntoChunks(payload, 2048);
+
+    expect(chunks).toHaveLength(3);
+    expect(chunks[0].data.length).toBe(2048);
+    expect(chunks[1].data.length).toBe(2048);
+    expect(chunks[2].data.length).toBe(904);
+
+    const reassembled = Buffer.concat(chunks.map((c) => c.data));
+    expect(sha256Hex(reassembled)).toBe(fullSha);
+  });
+
+  it('rotates replica placement across healthy nodes', () => {
+    const nodes = ['node-1', 'node-2', 'node-3'];
+    expect(selectNodesForChunk(nodes, 0, 2)).toEqual(['node-1', 'node-2']);
+    expect(selectNodesForChunk(nodes, 1, 2)).toEqual(['node-2', 'node-3']);
+    expect(selectNodesForChunk(nodes, 2, 2)).toEqual(['node-3', 'node-1']);
+  });
+});
+
+describe('gRPC StorageNode + Express Control Plane E2E', () => {
+  let tmpDir1;
+  let tmpDir2;
+  let server1;
+  let server2;
+  let port1;
+  let port2;
+  let app;
+
+  beforeAll(async () => {
+    tmpDir1 = await fs.mkdtemp(path.join(os.tmpdir(), 'vm-node1-'));
+    tmpDir2 = await fs.mkdtemp(path.join(os.tmpdir(), 'vm-node2-'));
+
+    const h1 = new LocalStorageNodeHandler('node-1', tmpDir1, 1024 * 1024 * 100);
+    const h2 = new LocalStorageNodeHandler('node-2', tmpDir2, 1024 * 1024 * 100);
+    server1 = createGrpcStorageServer(h1);
+    server2 = createGrpcStorageServer(h2);
+
+    port1 = await new Promise((resolve, reject) => {
+      server1.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (err, p) =>
+        err ? reject(err) : resolve(p)
+      );
+    });
+    port2 = await new Promise((resolve, reject) => {
+      server2.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (err, p) =>
+        err ? reject(err) : resolve(p)
+      );
+    });
+
+    const pool = new NodePool([
+      { node_id: 'node-1', grpc_addr: `127.0.0.1:${port1}` },
+      { node_id: 'node-2', grpc_addr: `127.0.0.1:${port2}` },
+    ]);
+
+    app = createApp({
+      store: new InMemoryMetadataStore(),
+      nodePool: pool,
+      jwtSecret: 'test-secret',
+      chunkSizeBytes: 2048,
+      replicationFactor: 2,
+    });
+  });
+
+  afterAll(async () => {
+    server1.forceShutdown();
+    server2.forceShutdown();
+    await fs.rm(tmpDir1, { recursive: true, force: true });
+    await fs.rm(tmpDir2, { recursive: true, force: true });
+  });
+
+  it('registers user, enforces RBAC, uploads/replicates/verifies/downloads file', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'alice@vaultmesh.io',
+      full_name: 'Alice',
+      password: 'password123',
+    });
+    expect(reg.status).toBe(201);
+    const token = reg.body.data.token;
+    const refreshToken = reg.body.data.refresh_token;
+    expect(refreshToken).toBeTruthy();
+
+    const refRes = await request(app)
+      .post('/api/auth/refresh')
+      .send({ refresh_token: refreshToken });
+    expect(refRes.status).toBe(200);
+    expect(refRes.body.data.token).toBeTruthy();
+
+    const adminRes = await request(app)
+      .get('/api/admin/users')
+      .set('Authorization', `Bearer ${token}`);
+    expect(adminRes.status).toBe(403);
+
+    const bucketRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'test-bucket', visibility: 'private' });
+    expect(bucketRes.status).toBe(201);
+    const bucketId = bucketRes.body.data.id;
+
+    const fileBytes = Buffer.alloc(5000, 77);
+    const upRes = await request(app)
+      .post(`/api/buckets/${bucketId}/objects`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', fileBytes, 'sample.bin');
+    expect(upRes.status).toBe(201);
+    expect(upRes.body.data.chunk_count).toBe(3);
+    expect(upRes.body.data.replication_factor).toBe(2);
+    const objectId = upRes.body.data.id;
+
+    const verRes = await request(app)
+      .post(`/api/objects/${objectId}/verify`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(verRes.status).toBe(200);
+    expect(verRes.body.data).toHaveLength(3);
+    expect(verRes.body.data[0].healthy_replicas).toBe(2);
+
+    const dlRes = await request(app)
+      .get(`/api/objects/${objectId}/download`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(dlRes.status).toBe(200);
+    expect(Buffer.compare(dlRes.body, fileBytes)).toBe(0);
+
+    const privPublicRes = await request(app).get(`/api/public/objects/${objectId}`);
+    expect(privPublicRes.status).toBe(403);
+
+    const toggleRes = await request(app)
+      .patch(`/api/objects/${objectId}/visibility`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ is_public: true });
+    expect(toggleRes.status).toBe(200);
+
+    const pubDlRes = await request(app).get(`/api/public/objects/${objectId}`);
+    expect(pubDlRes.status).toBe(200);
+    expect(Buffer.compare(pubDlRes.body, fileBytes)).toBe(0);
+
+    const usageRes = await request(app)
+      .get('/api/dashboard/usage')
+      .set('Authorization', `Bearer ${token}`);
+    expect(usageRes.status).toBe(200);
+    expect(usageRes.body.data.total_objects).toBe(1);
+    expect(usageRes.body.data.total_chunks).toBe(3);
+    expect(usageRes.body.data.total_replicas).toBe(6);
+
+    const logoutRes = await request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ refresh_token: refreshToken });
+    expect(logoutRes.status).toBe(200);
+
+    const revokedRefreshRes = await request(app)
+      .post('/api/auth/refresh')
+      .send({ refresh_token: refreshToken });
+    expect(revokedRefreshRes.status).toBe(401);
+
+    const delObjRes = await request(app)
+      .delete(`/api/objects/${objectId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(delObjRes.status).toBe(200);
+
+    const delBucketRes = await request(app)
+      .delete(`/api/buckets/${bucketId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(delBucketRes.status).toBe(200);
+  });
+});
