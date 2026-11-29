@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { createApp } from './app.js';
 import { hashPassword } from './middleware/auth.js';
@@ -9,13 +8,28 @@ let cachedExpressApp = null;
 
 async function seedDefaults(store) {
   const accounts = [
-    ['admin@doss.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
-    ['user@doss.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
+    [
+      '00000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000011',
+      'admin@doss.io',
+      'Cluster Administrator',
+      'Admin@123',
+      'admin',
+      10 * 1024 * 1024 * 1024,
+    ],
+    [
+      '00000000-0000-4000-8000-000000000002',
+      '00000000-0000-4000-8000-000000000012',
+      'user@doss.io',
+      'Demo Cloud User',
+      'User@123',
+      'user',
+      1024 * 1024 * 1024,
+    ],
   ];
-  for (const [email, fullName, password, role, quota] of accounts) {
+  for (const [userId, bucketId, email, fullName, password, role, quota] of accounts) {
     const existing = await store.findUserByEmail(email);
     if (!existing) {
-      const userId = randomUUID();
       await store.createUser({
         id: userId,
         email,
@@ -27,7 +41,7 @@ async function seedDefaults(store) {
       });
       await store
         .createBucket({
-          id: randomUUID(),
+          id: bucketId,
           owner_id: userId,
           name: 'default-drive',
           visibility: 'private',
