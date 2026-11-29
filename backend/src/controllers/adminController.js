@@ -79,5 +79,10 @@ export function createAdminController(store, nodePool) {
       const logs = await store.listAuditLogs(100);
       res.json({ success: true, message: 'Audit logs retrieved', data: logs });
     },
+
+    async getStorageTree(_req, res) {
+      const tree = await store.getAdminStorageTree();
+      res.json({ success: true, message: 'Tenant storage tree retrieved', data: tree });
+    },
   };
 }

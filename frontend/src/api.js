@@ -100,6 +100,7 @@ export const api = {
       body: JSON.stringify({ quota_bytes }),
     }),
   listAuditLogs: (token) => request('/api/admin/audit-logs', token),
+  getAdminStorageTree: (token) => request('/api/admin/storage-tree', token),
 };
 
 export function formatBytes(bytes) {
