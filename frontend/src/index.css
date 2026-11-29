@@ -1,1 +1,68 @@
 @import "tailwindcss";
+
+:root {
+  --doss-bg: #09090b;
+  --doss-surface: #111115;
+  --doss-surface-elevated: #18181d;
+  --doss-border: rgba(255, 255, 255, 0.08);
+  --doss-border-hover: rgba(255, 255, 255, 0.16);
+  --doss-accent: #6366f1;
+  --doss-accent-glow: rgba(99, 102, 241, 0.18);
+  --doss-emerald: #10b981;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--doss-bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(99, 102, 241, 0.14), transparent),
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+code, pre, .font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.doss-card {
+  background: linear-gradient(180deg, rgba(24, 24, 29, 0.88) 0%, rgba(17, 17, 21, 0.94) 100%);
+  border: 1px solid var(--doss-border);
+  backdrop-filter: blur(12px);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.doss-card:hover {
+  border-color: var(--doss-border-hover);
+}
+
+.doss-dropzone {
+  border: 1px dashed rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.04);
+  transition: all 180ms ease;
+}
+
+.doss-dropzone-active,
+.doss-dropzone:hover {
+  border-color: rgba(99, 102, 241, 0.75);
+  background: rgba(99, 102, 241, 0.09);
+  box-shadow: 0 0 24px var(--doss-accent-glow);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}

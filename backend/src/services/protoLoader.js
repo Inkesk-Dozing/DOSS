@@ -28,5 +28,5 @@ export function loadStorageProto() {
     oneofs: true,
   });
   const protoDescriptor = grpc.loadPackageDefinition(packageDefinition);
-  return protoDescriptor.vaultmesh.storage.v1;
+  return protoDescriptor.DOSS.storage.v1;
 }

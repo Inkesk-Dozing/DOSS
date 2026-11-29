@@ -162,7 +162,7 @@ if (isMain) {
         console.error('Failed to bind gRPC storage node:', err);
         process.exit(1);
       }
-      console.log(`[VaultMesh StorageNode] ${nodeId} listening on ${grpcAddr} (port ${port})`);
+      console.log(`[DOSS StorageNode] ${nodeId} listening on ${grpcAddr} (port ${port})`);
     });
   });
 }

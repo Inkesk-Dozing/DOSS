@@ -77,7 +77,7 @@ sequenceDiagram
 ### Issue 127: Port Auth & Profile Routes (`/api/auth/register`, `login`, `/api/users/me`)
 - **Labels:** `phase:7-rust-control-plane`, `area:api`, `priority:P0` | **Milestone:** M7 | **Cost:** `$0`
 - **Context & Problem:** Core tenant onboarding and session endpoints.
-- **Technical Specs:** Preserve auto-creation of `personal` bucket on register and default seeded accounts (`admin@vaultmesh.io`, `user@vaultmesh.io`).
+- **Technical Specs:** Preserve auto-creation of `personal` bucket on register and default seeded accounts (`admin@DOSS.io`, `user@DOSS.io`).
 - **Acceptance Criteria:**
   - Existing React login screen works without modification.
 
@@ -104,7 +104,7 @@ sequenceDiagram
 
 ### Issue 131: Port Download Reassembly & Public Object Routes
 - **Labels:** `phase:7-rust-control-plane`, `area:api`, `priority:P0` | **Milestone:** M7 | **Cost:** `$0`
-- **Context & Problem:** Serve authenticated and public downloads with replica failover and `X-VaultMesh-SHA256`.
+- **Context & Problem:** Serve authenticated and public downloads with replica failover and `X-DOSS-SHA256`.
 - **Technical Specs:** Port `download_object`, `download_public_object`, and `reassemble_object`.
 - **Acceptance Criteria:**
   - Fails over automatically if primary replica node is down.

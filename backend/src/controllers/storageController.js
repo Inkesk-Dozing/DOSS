@@ -249,7 +249,7 @@ export function createStorageController(cfg) {
         const data = await reassembleObject(cfg, obj);
         res.setHeader('Content-Type', obj.content_type);
         res.setHeader('Content-Disposition', `attachment; filename="${obj.key}"`);
-        res.setHeader('X-VaultMesh-SHA256', obj.sha256);
+        res.setHeader('X-DOSS-SHA256', obj.sha256);
         res.send(data);
       } catch (err) {
         res.status(502).json({ success: false, message: err?.message || 'Download failed' });
@@ -270,7 +270,7 @@ export function createStorageController(cfg) {
         const data = await reassembleObject(cfg, obj);
         res.setHeader('Content-Type', obj.content_type);
         res.setHeader('Content-Disposition', `attachment; filename="${obj.key}"`);
-        res.setHeader('X-VaultMesh-SHA256', obj.sha256);
+        res.setHeader('X-DOSS-SHA256', obj.sha256);
         res.send(data);
       } catch (err) {
         res.status(502).json({ success: false, message: err?.message || 'Download failed' });

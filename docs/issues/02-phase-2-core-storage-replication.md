@@ -34,7 +34,7 @@ sequenceDiagram
     CP->>N2: Failover gRPC GetChunk(chunk_0)
     N2-->>CP: Chunk Bytes + SHA-256
     CP->>CP: Verify Chunk & Whole-File SHA-256
-    CP-->>C: 200 OK + File Stream + X-VaultMesh-SHA256
+    CP-->>C: 200 OK + File Stream + X-DOSS-SHA256
 ```
 
 ---
@@ -116,10 +116,10 @@ sequenceDiagram
 - **Acceptance Criteria:**
   - [x] Download succeeds transparently when 1 of 2 replica nodes is killed.
 
-### Issue 32: Expose `X-VaultMesh-SHA256` & `Content-Disposition` Headers
+### Issue 32: Expose `X-DOSS-SHA256` & `Content-Disposition` Headers
 - **Labels:** `phase:2-storage`, `area:api`, `priority:P1` | **Milestone:** M2 | **Cost:** `$0`
 - **Context & Problem:** Clients downloading files need original filenames, MIME types, and verifiable checksum headers.
-- **Technical Specs:** Set `Content-Type`, `Content-Disposition: attachment; filename="..."`, and `X-VaultMesh-SHA256` on both authenticated and public download endpoints.
+- **Technical Specs:** Set `Content-Type`, `Content-Disposition: attachment; filename="..."`, and `X-DOSS-SHA256` on both authenticated and public download endpoints.
 - **Acceptance Criteria:**
   - [x] Browser downloads preserve original file name and extension.
 

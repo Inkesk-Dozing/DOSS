@@ -22,7 +22,7 @@ export function buildApiRouter(deps) {
 
   // Health & Public
   router.get('/health', (_req, res) => {
-    res.json({ success: true, service: 'vaultmesh-express-control-plane', status: 'ok' });
+    res.json({ success: true, service: 'DOSS-express-control-plane', status: 'ok' });
   });
   router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
 

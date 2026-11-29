@@ -1,4 +1,4 @@
--- VaultMesh PostgreSQL Schema (Initial Migration)
+-- DOSS PostgreSQL Schema (Initial Migration)
 
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,

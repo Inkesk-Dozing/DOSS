@@ -26,8 +26,8 @@ function parseStorageNodes(raw) {
 
 async function seedDefaultAccounts(store) {
   const accounts = [
-    ['admin@vaultmesh.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
-    ['user@vaultmesh.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
+    ['admin@DOSS.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
+    ['user@DOSS.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
   ];
 
   for (const [email, fullName, password, role, quota] of accounts) {
@@ -52,7 +52,7 @@ async function seedDefaultAccounts(store) {
           created_at: new Date().toISOString(),
         })
         .catch(() => {});
-      console.log(`[VaultMesh] Seeded default account: ${email}`);
+      console.log(`[DOSS] Seeded default account: ${email}`);
     }
   }
 }
@@ -62,11 +62,11 @@ async function main() {
   let store;
 
   if (storeMode === 'mongodb' || storeMode === 'mongo') {
-    const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/vaultmesh';
-    console.log('[VaultMesh] Connecting to MongoDB (Mongoose ODM)...');
+    const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/DOSS';
+    console.log('[DOSS] Connecting to MongoDB (Mongoose ODM)...');
     store = await MongoMetadataStore.connect(mongoUri);
   } else {
-    console.log('[VaultMesh] Running with in-memory metadata store (STORE_MODE=memory)');
+    console.log('[DOSS] Running with in-memory metadata store (STORE_MODE=memory)');
     store = new InMemoryMetadataStore();
   }
 
@@ -81,7 +81,7 @@ async function main() {
     store,
     nodePool,
     jwtSecret:
-      process.env.JWT_SECRET || 'vaultmesh-super-secret-jwt-key-change-in-production',
+      process.env.JWT_SECRET || 'DOSS-super-secret-jwt-key-change-in-production',
     chunkSizeBytes: Number(process.env.CHUNK_SIZE_BYTES || 262_144),
     replicationFactor: Number(process.env.REPLICATION_FACTOR || 2),
   });
@@ -116,7 +116,7 @@ async function main() {
 
   const onListen = () => {
     console.log(
-      `[VaultMesh Control Plane] Express + Socket.IO listening on http://${host || 'localhost'}:${port}`
+      `[DOSS Control Plane] Express + Socket.IO listening on http://${host || 'localhost'}:${port}`
     );
   };
 
@@ -128,6 +128,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Fatal error starting VaultMesh Control Plane:', err);
+  console.error('Fatal error starting DOSS Control Plane:', err);
   process.exit(1);
 });

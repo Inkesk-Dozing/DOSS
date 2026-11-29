@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package vaultmesh.storage.v1;
+package DOSS.storage.v1;
 
 service StorageNode {
   // Store a raw data chunk and verify its SHA-256 checksum on arrival
