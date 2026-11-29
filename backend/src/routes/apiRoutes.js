@@ -1,0 +1,59 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { createAdminController } from '../controllers/adminController.js';
+import { createAuthController } from '../controllers/authController.js';
+import { createStorageController } from '../controllers/storageController.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
+
+const upload = multer({ storage: multer.memoryStorage() });
+
+export function buildApiRouter(deps) {
+  const router = Router();
+  const auth = authenticate(deps.jwtSecret);
+
+  const authCtrl = createAuthController(deps.store, deps.jwtSecret);
+  const storageCtrl = createStorageController({
+    store: deps.store,
+    nodePool: deps.nodePool,
+    chunkSizeBytes: deps.chunkSizeBytes,
+    replicationFactor: deps.replicationFactor,
+  });
+  const adminCtrl = createAdminController(deps.store, deps.nodePool);
+
+  // Health & Public
+  router.get('/health', (_req, res) => {
+    res.json({ success: true, service: 'vaultmesh-express-control-plane', status: 'ok' });
+  });
+  router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
+
+  // Auth (Access + Refresh Tokens)
+  router.post('/auth/register', authCtrl.register);
+  router.post('/auth/login', authCtrl.login);
+  router.post('/auth/refresh', authCtrl.refresh);
+  router.post('/auth/logout', auth, authCtrl.logout);
+
+  // User Profile & Usage Dashboard
+  router.get('/users/me', auth, authCtrl.getMe);
+  router.get('/dashboard/usage', auth, storageCtrl.getUsageDashboard);
+
+  // Buckets & Objects
+  router.get('/buckets', auth, storageCtrl.listBuckets);
+  router.post('/buckets', auth, storageCtrl.createBucket);
+  router.delete('/buckets/:bucketId', auth, storageCtrl.deleteBucket);
+  router.get('/buckets/:bucketId/objects', auth, storageCtrl.listObjects);
+  router.post('/buckets/:bucketId/objects', auth, upload.single('file'), storageCtrl.uploadObject);
+  router.get('/objects/:objectId/download', auth, storageCtrl.downloadObject);
+  router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
+  router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);
+  router.delete('/objects/:objectId', auth, storageCtrl.deleteObject);
+
+  // Admin & Cluster Health (RBAC: admin)
+  router.get('/admin/nodes', auth, adminCtrl.listNodes);
+  router.post('/admin/nodes', auth, requireAdmin, adminCtrl.registerNode);
+  router.post('/admin/nodes/health-check', auth, requireAdmin, adminCtrl.triggerHealthCheck);
+  router.get('/admin/users', auth, requireAdmin, adminCtrl.listUsers);
+  router.patch('/admin/users/:userId/quota', auth, requireAdmin, adminCtrl.updateQuota);
+  router.get('/admin/audit-logs', auth, requireAdmin, adminCtrl.listAuditLogs);
+
+  return router;
+}
