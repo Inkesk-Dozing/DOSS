@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { createApp } from '../backend/src/app.js';
-import { hashPassword } from '../backend/src/middleware/auth.js';
-import { InProcessNodePool } from '../backend/src/services/inProcessNodePool.js';
-import { InMemoryMetadataStore, MongoMetadataStore } from '../backend/src/store/index.js';
+import express from 'express';
+import { createApp } from './app.js';
+import { hashPassword } from './middleware/auth.js';
+import { InProcessNodePool } from './services/inProcessNodePool.js';
+import { InMemoryMetadataStore, MongoMetadataStore } from './store/index.js';
 
-let cachedApp = null;
+let cachedExpressApp = null;
 
 async function seedDefaults(store) {
   const accounts = [
-    ['admin@DOSS.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
-    ['user@DOSS.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
+    ['admin@doss.io', 'Cluster Administrator', 'Admin@123', 'admin', 10 * 1024 * 1024 * 1024],
+    ['user@doss.io', 'Demo Cloud User', 'User@123', 'user', 1024 * 1024 * 1024],
   ];
   for (const [email, fullName, password, role, quota] of accounts) {
     const existing = await store.findUserByEmail(email);
@@ -37,8 +38,8 @@ async function seedDefaults(store) {
   }
 }
 
-async function getApp() {
-  if (cachedApp) return cachedApp;
+async function initApp() {
+  if (cachedExpressApp) return cachedExpressApp;
 
   const mongoUri = process.env.MONGODB_URI;
   const store =
@@ -51,19 +52,25 @@ async function getApp() {
   const nodePool = new InProcessNodePool(['node-1', 'node-2', 'node-3']);
   await nodePool.sweepHeartbeats(store);
 
-  cachedApp = createApp({
+  cachedExpressApp = createApp({
     store,
     nodePool,
-    jwtSecret:
-      process.env.JWT_SECRET || 'DOSS-super-secret-jwt-key-change-in-production',
+    jwtSecret: process.env.JWT_SECRET || 'doss-super-secret-jwt-key-change-in-production',
     chunkSizeBytes: Number(process.env.CHUNK_SIZE_BYTES || 262_144),
     replicationFactor: Number(process.env.REPLICATION_FACTOR || 2),
   });
 
-  return cachedApp;
+  return cachedExpressApp;
 }
 
-export default async function handler(req, res) {
-  const app = await getApp();
-  return app(req, res);
-}
+const wrapper = express();
+wrapper.use(async (req, res, next) => {
+  try {
+    const app = await initApp();
+    return app(req, res, next);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+export default wrapper;
