@@ -1,0 +1,6 @@
+*.js linguist-detectable=true
+*.jsx linguist-detectable=true
+*.css linguist-detectable=true
+*.html linguist-detectable=true
+*.proto linguist-detectable=true
+Dockerfile linguist-detectable=true
