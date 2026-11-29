@@ -1,0 +1,83 @@
+import { v4 as uuidv4 } from 'uuid';
+import { clusterEvents } from '../events/clusterEvents.js';
+
+export function createAdminController(store, nodePool) {
+  const logAction = async (actorId, actorEmail, action, resource, details) => {
+    const entry = {
+      id: uuidv4(),
+      actor_id: actorId,
+      actor_email: actorEmail,
+      action,
+      resource,
+      details,
+      created_at: new Date().toISOString(),
+    };
+    await store.appendAuditLog(entry);
+    clusterEvents.emit('audit:new', entry);
+  };
+
+  return {
+    async listNodes(_req, res) {
+      const nodes = await store.listNodes();
+      res.json({ success: true, message: 'Storage nodes retrieved', data: nodes });
+    },
+
+    async registerNode(req, res) {
+      const { node_id, grpc_addr } = req.body ?? {};
+      if (!node_id || !grpc_addr) {
+        res.status(400).json({ success: false, message: 'node_id and grpc_addr required' });
+        return;
+      }
+      nodePool.registerNode(String(node_id), String(grpc_addr));
+      const nodes = await nodePool.sweepHeartbeats(store);
+      clusterEvents.emit('node:health', nodes);
+      await logAction(
+        req.user.id,
+        req.user.email,
+        'NODE_REGISTER',
+        String(node_id),
+        `Registered node at ${grpc_addr}`
+      );
+      res.json({ success: true, message: 'Node registered and probed', data: nodes });
+    },
+
+    async triggerHealthCheck(_req, res) {
+      const nodes = await nodePool.sweepHeartbeats(store);
+      clusterEvents.emit('node:health', nodes);
+      res.json({ success: true, message: 'Cluster health check completed', data: nodes });
+    },
+
+    async listUsers(_req, res) {
+      const users = await store.listUsers();
+      res.json({ success: true, message: 'Users listed', data: users });
+    },
+
+    async updateQuota(req, res) {
+      const quotaBytes = Number(req.body?.quota_bytes);
+      if (!Number.isFinite(quotaBytes) || quotaBytes < 1024 * 1024) {
+        res
+          .status(400)
+          .json({ success: false, message: 'Minimum quota is 1 MiB (1048576 bytes)' });
+        return;
+      }
+      try {
+        await store.updateUserQuota(String(req.params.userId), quotaBytes);
+        await logAction(
+          req.user.id,
+          req.user.email,
+          'QUOTA_UPDATE',
+          String(req.params.userId),
+          `Updated quota to ${quotaBytes} bytes`
+        );
+        res.json({ success: true, message: 'User quota updated' });
+      } catch (err) {
+        res.status(404).json({ success: false, message: err?.message || 'User not found' });
+      }
+    },
+
+    async listAuditLogs(_req, res) {
+      const logs = await store.listAuditLogs(100);
+      res.json({ success: true, message: 'Audit logs retrieved', data: logs });
+    },
+  };
+}
