@@ -90,6 +90,7 @@ export default function App() {
 
   useEffect(() => {
     if (!token || !user) return;
+    if (!import.meta.env.DEV && import.meta.env.VITE_ENABLE_WS !== 'true') return;
     const base = api.baseUrl || window.location.origin;
     const socket = io(base, { transports: ['websocket', 'polling'] });
     socket.on('connect', () => setLiveConnected(true));
