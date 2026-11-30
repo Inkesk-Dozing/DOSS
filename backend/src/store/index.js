@@ -4,6 +4,7 @@ import {
   BucketModel,
   ObjectModel,
   StorageNodeModel,
+  UploadSessionModel,
   UserModel,
 } from '../models/mongooseModels.js';
 
@@ -16,6 +17,7 @@ export class InMemoryMetadataStore {
     this.chunks = new Map();
     this.nodes = new Map();
     this.auditLogs = [];
+    this.uploadSessions = new Map();
   }
 
   async createUser(user) {
@@ -233,6 +235,25 @@ export class InMemoryMetadataStore {
         buckets: userBuckets,
       };
     });
+  }
+
+  async createUploadSession(session) {
+    this.uploadSessions.set(session.id, { ...session, parts: [] });
+  }
+
+  async getUploadSession(uploadId) {
+    return this.uploadSessions.get(uploadId) ?? null;
+  }
+
+  async addUploadPart(uploadId, part) {
+    const s = this.uploadSessions.get(uploadId);
+    if (!s) throw new Error('Upload session not found');
+    s.parts = s.parts.filter((p) => p.chunk_index !== part.chunk_index);
+    s.parts.push(part);
+  }
+
+  async deleteUploadSession(uploadId) {
+    this.uploadSessions.delete(uploadId);
   }
 }
 
@@ -658,5 +679,50 @@ export class MongoMetadataStore {
         buckets,
       };
     });
+  }
+
+  async createUploadSession(session) {
+    await UploadSessionModel.create({
+      _id: session.id,
+      bucket_id: session.bucket_id,
+      owner_id: session.owner_id,
+      key: session.key,
+      content_type: session.content_type,
+      size_bytes: session.size_bytes,
+      is_public: session.is_public,
+      total_chunks: session.total_chunks,
+      parts: [],
+    });
+  }
+
+  async getUploadSession(uploadId) {
+    const d = await UploadSessionModel.findById(uploadId).lean();
+    if (!d) return null;
+    return {
+      id: d._id,
+      bucket_id: d.bucket_id,
+      owner_id: d.owner_id,
+      key: d.key,
+      content_type: d.content_type,
+      size_bytes: Number(d.size_bytes),
+      is_public: Boolean(d.is_public),
+      total_chunks: Number(d.total_chunks),
+      parts: (d.parts || []).map((p) => ({
+        id: p.id,
+        chunk_index: Number(p.chunk_index),
+        size_bytes: Number(p.size_bytes),
+        sha256: p.sha256,
+        node_ids: p.node_ids || [],
+      })),
+    };
+  }
+
+  async addUploadPart(uploadId, part) {
+    await UploadSessionModel.updateOne({ _id: uploadId }, { $pull: { parts: { chunk_index: part.chunk_index } } });
+    await UploadSessionModel.updateOne({ _id: uploadId }, { $push: { parts: part } });
+  }
+
+  async deleteUploadSession(uploadId) {
+    await UploadSessionModel.deleteOne({ _id: uploadId });
   }
 }

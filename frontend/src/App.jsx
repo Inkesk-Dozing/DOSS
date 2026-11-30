@@ -48,6 +48,7 @@ export default function App() {
   const [newBucketName, setNewBucketName] = useState('');
   const [uploadPublic, setUploadPublic] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
   const [dragActive, setDragActive] = useState(false);
 
   const [verifyTarget, setVerifyTarget] = useState(null);
@@ -171,7 +172,7 @@ export default function App() {
   }
 
   function logout() {
-    if (token) api.logout(token, refreshToken).catch(() => {});
+    if (token) api.logout(token, refreshToken).catch(() => { });
     localStorage.removeItem('doss_token');
     localStorage.removeItem('doss_refresh');
     setToken(null);
@@ -195,9 +196,10 @@ export default function App() {
   async function uploadSingleFile(file) {
     if (!token || !selectedBucket || !file) return;
     setUploading(true);
+    setUploadPct(0);
     setError(null);
     try {
-      await api.uploadObject(token, selectedBucket.id, file, uploadPublic);
+      await api.uploadObject(token, selectedBucket.id, file, uploadPublic, setUploadPct);
       notify(`Chunked & replicated "${file.name}"`);
       const [objs, uStats] = await Promise.all([
         api.listObjects(token, selectedBucket.id),
@@ -252,17 +254,15 @@ export default function App() {
           <div className="grid grid-cols-2 gap-1 mb-6 bg-zinc-950/90 border border-white/5 p-1 rounded-xl">
             <button
               onClick={() => setAuthMode('login')}
-              className={`py-1.5 text-xs rounded-lg font-medium transition cursor-pointer ${
-                authMode === 'login' ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`py-1.5 text-xs rounded-lg font-medium transition cursor-pointer ${authMode === 'login' ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-white'
+                }`}
             >
               Sign In
             </button>
             <button
               onClick={() => setAuthMode('register')}
-              className={`py-1.5 text-xs rounded-lg font-medium transition cursor-pointer ${
-                authMode === 'register' ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`py-1.5 text-xs rounded-lg font-medium transition cursor-pointer ${authMode === 'register' ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-white'
+                }`}
             >
               Create Account
             </button>
@@ -372,11 +372,10 @@ export default function App() {
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-                tab === id
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${tab === id
                   ? 'bg-indigo-600 text-white shadow'
                   : 'text-zinc-400 hover:text-white hover:bg-white/5'
-              }`}
+                }`}
             >
               <Icon className="w-3.5 h-3.5" />
               {label}
@@ -386,16 +385,14 @@ export default function App() {
 
         <div className="flex items-center gap-3">
           <span
-            className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-full border ${
-              liveConnected
+            className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-full border ${liveConnected
                 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
                 : 'bg-zinc-900 text-zinc-400 border-white/10'
-            }`}
+              }`}
           >
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                liveConnected ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
-              }`}
+              className={`w-1.5 h-1.5 rounded-full ${liveConnected ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
+                }`}
             />
             {liveConnected ? 'WS Live' : 'HTTP'}
           </span>
@@ -453,11 +450,10 @@ export default function App() {
                   <div
                     key={b.id}
                     onClick={() => selectBucket(b)}
-                    className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium cursor-pointer transition ${
-                      selectedBucket?.id === b.id
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium cursor-pointer transition ${selectedBucket?.id === b.id
                         ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
                         : 'hover:bg-white/5 text-zinc-300 border border-transparent'
-                    }`}
+                      }`}
                   >
                     <span className="truncate">{b.name}</span>
                     <button
@@ -487,9 +483,8 @@ export default function App() {
                     setDragActive(false);
                     if (e.dataTransfer.files?.[0]) uploadSingleFile(e.dataTransfer.files[0]);
                   }}
-                  className={`doss-dropzone rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 ${
-                    dragActive ? 'doss-dropzone-active' : ''
-                  }`}
+                  className={`doss-dropzone rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 ${dragActive ? 'doss-dropzone-active' : ''
+                    }`}
                 >
                   <div>
                     <h2 className="text-base font-semibold text-white">
@@ -511,7 +506,7 @@ export default function App() {
                     </label>
                     <label className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white cursor-pointer transition shadow-lg shadow-indigo-500/20">
                       <Upload className="w-3.5 h-3.5" />
-                      {uploading ? 'Replicating...' : 'Upload Object'}
+                      {uploading ? (uploadPct > 0 ? `Replicating ${uploadPct}%...` : 'Replicating...') : 'Upload Object'}
                       <input
                         type="file"
                         className="hidden"
@@ -578,11 +573,10 @@ export default function App() {
                                     .toggleVisibility(token, o.id, !o.is_public)
                                     .then(() => selectBucket(selectedBucket))
                                 }
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] cursor-pointer transition ${
-                                  o.is_public
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] cursor-pointer transition ${o.is_public
                                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                                     : 'bg-zinc-800/80 text-zinc-300 border border-white/5'
-                                }`}
+                                  }`}
                               >
                                 {o.is_public ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
                                 {o.is_public ? 'Public' : 'Private'}
@@ -726,11 +720,10 @@ export default function App() {
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-semibold text-sm text-white">{n.node_id}</span>
                       <span
-                        className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full ${
-                          n.status === 'HEALTHY'
+                        className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full ${n.status === 'HEALTHY'
                             ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                             : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                        }`}
+                          }`}
                       >
                         {n.status}
                       </span>
@@ -1038,11 +1031,10 @@ export default function App() {
                       {c.node_statuses.map((ns) => (
                         <span
                           key={ns.node_id}
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono ${
-                            ns.exists && ns.valid
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono ${ns.exists && ns.valid
                               ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
                               : 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
-                          }`}
+                            }`}
                         >
                           {ns.exists && ns.valid ? (
                             <CheckCircle2 className="w-3 h-3" />
