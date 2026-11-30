@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import multer from 'multer';
 import { createAdminController } from '../controllers/adminController.js';
 import { createAuthController } from '../controllers/authController.js';
@@ -42,6 +42,14 @@ export function buildApiRouter(deps) {
   router.delete('/buckets/:bucketId', auth, storageCtrl.deleteBucket);
   router.get('/buckets/:bucketId/objects', auth, storageCtrl.listObjects);
   router.post('/buckets/:bucketId/objects', auth, upload.single('file'), storageCtrl.uploadObject);
+  router.post('/buckets/:bucketId/uploads/init', auth, storageCtrl.initChunkedUpload);
+  router.post(
+    '/uploads/:uploadId/chunk/:index',
+    auth,
+    express.raw({ type: 'application/octet-stream', limit: '4mb' }),
+    storageCtrl.uploadChunkPart
+  );
+  router.post('/uploads/:uploadId/complete', auth, storageCtrl.completeChunkedUpload);
   router.get('/objects/:objectId/download', auth, storageCtrl.downloadObject);
   router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
   router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);

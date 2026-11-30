@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { clusterEvents } from '../events/clusterEvents.js';
 import { selectNodesForChunk, sha256Hex, splitIntoChunks } from '../services/chunker.js';
@@ -374,6 +375,190 @@ export function createStorageController(cfg) {
       await logAction(req.user.id, req.user.email, 'OBJECT_DELETE', obj.id, `Deleted '${obj.key}'`);
       clusterEvents.emit('object:deleted', { id: obj.id, bucket_id: obj.bucket_id });
       res.json({ success: true, message: 'Object deleted' });
+    },
+
+    async initChunkedUpload(req, res) {
+      const bucket = await store.getBucket(String(req.params.bucketId));
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      if (bucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const { key, content_type, size_bytes, total_chunks, is_public } = req.body ?? {};
+      const totalSize = Number(size_bytes || 0);
+      const totalChunks = Number(total_chunks || 1);
+      if (!key || totalChunks < 1) {
+        res.status(400).json({ success: false, message: 'key and total_chunks >= 1 required' });
+        return;
+      }
+
+      const usage = await store.getUsageDashboard(req.user.id);
+      if (usage.used_bytes + totalSize > usage.quota_bytes) {
+        res.status(413).json({ success: false, message: 'Storage quota exceeded' });
+        return;
+      }
+
+      const uploadId = uuidv4();
+      await store.createUploadSession({
+        id: uploadId,
+        bucket_id: bucket.id,
+        owner_id: req.user.id,
+        key: String(key),
+        content_type: String(content_type || 'application/octet-stream'),
+        size_bytes: totalSize,
+        is_public: Boolean(is_public) || bucket.visibility === 'public',
+        total_chunks: totalChunks,
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Chunked upload initialized',
+        data: { upload_id: uploadId },
+      });
+    },
+
+    async uploadChunkPart(req, res) {
+      const session = await store.getUploadSession(String(req.params.uploadId));
+      if (!session) {
+        res.status(404).json({ success: false, message: 'Upload session not found' });
+        return;
+      }
+      if (session.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const chunkIndex = Number(req.params.index);
+      if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= session.total_chunks) {
+        res.status(400).json({ success: false, message: 'Invalid chunk index' });
+        return;
+      }
+
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
+      const chunkSha = sha256Hex(data);
+
+      const nodes = await nodePool.sweepHeartbeats(store);
+      const healthyNodes = nodes.filter((n) => n.status === 'HEALTHY').map((n) => n.node_id);
+      if (healthyNodes.length === 0) {
+        res.status(503).json({ success: false, message: 'No healthy storage nodes available' });
+        return;
+      }
+
+      const chunkId = `${session.id}-c${chunkIndex}`;
+      const rf = Math.max(1, Math.min(cfg.replicationFactor, healthyNodes.length));
+      const targets = selectNodesForChunk(healthyNodes, chunkIndex, rf);
+      const storedNodes = [];
+
+      for (const nodeId of targets) {
+        try {
+          await nodePool.putChunk(nodeId, chunkId, data, chunkSha);
+          storedNodes.push(nodeId);
+        } catch {
+          // Try next replica
+        }
+      }
+
+      if (storedNodes.length === 0) {
+        res.status(502).json({ success: false, message: `Failed to persist chunk ${chunkIndex}` });
+        return;
+      }
+
+      await store.addUploadPart(session.id, {
+        id: chunkId,
+        chunk_index: chunkIndex,
+        size_bytes: data.length,
+        sha256: chunkSha,
+        node_ids: storedNodes,
+      });
+
+      res.json({
+        success: true,
+        message: `Chunk ${chunkIndex} stored`,
+        data: { chunk_id: chunkId, chunk_index: chunkIndex, sha256: chunkSha },
+      });
+    },
+
+    async completeChunkedUpload(req, res) {
+      const session = await store.getUploadSession(String(req.params.uploadId));
+      if (!session) {
+        res.status(404).json({ success: false, message: 'Upload session not found' });
+        return;
+      }
+      if (session.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const sortedParts = [...session.parts].sort((a, b) => a.chunk_index - b.chunk_index);
+      if (sortedParts.length !== session.total_chunks) {
+        res.status(400).json({
+          success: false,
+          message: `Expected ${session.total_chunks} chunks, got ${sortedParts.length}`,
+        });
+        return;
+      }
+
+      // Compute whole-file SHA-256 incrementally across stored chunks
+      const hasher = crypto.createHash('sha256');
+      let totalBytes = 0;
+      for (const p of sortedParts) {
+        let fetched = null;
+        for (const nodeId of p.node_ids) {
+          try {
+            const got = await nodePool.getChunk(nodeId, p.id);
+            if (got.sha256 === p.sha256) {
+              fetched = got.data;
+              break;
+            }
+          } catch {
+            // Try next replica
+          }
+        }
+        if (!fetched) {
+          res.status(502).json({ success: false, message: `Missing chunk ${p.chunk_index} during finalize` });
+          return;
+        }
+        hasher.update(fetched);
+        totalBytes += fetched.length;
+      }
+
+      const rf = Math.max(1, sortedParts[0]?.node_ids.length || 1);
+      const obj = {
+        id: session.id,
+        bucket_id: session.bucket_id,
+        owner_id: session.owner_id,
+        key: session.key,
+        content_type: session.content_type,
+        size_bytes: totalBytes,
+        sha256: hasher.digest('hex'),
+        chunk_count: sortedParts.length,
+        replication_factor: rf,
+        is_public: session.is_public,
+        created_at: new Date().toISOString(),
+      };
+
+      const chunkMetas = sortedParts.map((p) => ({ ...p, object_id: session.id }));
+      await store.createObject(obj, chunkMetas);
+      await store.deleteUploadSession(session.id);
+
+      await logAction(
+        req.user.id,
+        req.user.email,
+        'OBJECT_UPLOAD',
+        obj.id,
+        `Uploaded '${obj.key}' (${totalBytes} bytes, ${sortedParts.length} chunks, RF=${rf})`
+      );
+      clusterEvents.emit('object:uploaded', obj);
+
+      res.status(201).json({
+        success: true,
+        message: 'Chunked object uploaded and replicated',
+        data: obj,
+      });
     },
   };
 }

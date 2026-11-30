@@ -7,11 +7,18 @@ async function request(path, token, init) {
     ...(init?.headers || {}),
   };
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (!(init?.body instanceof FormData) && !headers['Content-Type']) {
+  const isRawBinary = init?.body instanceof Blob || init?.body instanceof ArrayBuffer || init?.body instanceof Uint8Array;
+  if (!(init?.body instanceof FormData) && !isRawBinary && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  const json = await res.json();
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(text || `Request failed (${res.status})`);
+  }
   if (!res.ok || !json.success) {
     throw new Error(json.message || `Request failed (${res.status})`);
   }
@@ -52,13 +59,42 @@ export const api = {
     request(`/api/buckets/${bucketId}`, token, { method: 'DELETE' }),
   listObjects: (token, bucketId) =>
     request(`/api/buckets/${bucketId}/objects`, token),
-  uploadObject: (token, bucketId, file, isPublic) => {
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('is_public', String(isPublic));
-    return request(`/api/buckets/${bucketId}/objects`, token, {
+  uploadObject: async (token, bucketId, file, isPublic, onProgress) => {
+    const CHUNK_SIZE = 1.5 * 1024 * 1024; // 1.5 MiB chunks (safe for Vercel 4.5MB limit)
+    if (file.size <= 2.5 * 1024 * 1024) {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('is_public', String(isPublic));
+      return request(`/api/buckets/${bucketId}/objects`, token, {
+        method: 'POST',
+        body: fd,
+      });
+    }
+
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    const { upload_id } = await request(`/api/buckets/${bucketId}/uploads/init`, token, {
       method: 'POST',
-      body: fd,
+      body: JSON.stringify({
+        key: file.name,
+        content_type: file.type || 'application/octet-stream',
+        size_bytes: file.size,
+        total_chunks: totalChunks,
+        is_public: isPublic,
+      }),
+    });
+
+    for (let i = 0; i < totalChunks; i++) {
+      const slice = file.slice(i * CHUNK_SIZE, Math.min(file.size, (i + 1) * CHUNK_SIZE));
+      await request(`/api/uploads/${upload_id}/chunk/${i}`, token, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: slice,
+      });
+      if (onProgress) onProgress(Math.round(((i + 1) / totalChunks) * 100));
+    }
+
+    return request(`/api/uploads/${upload_id}/complete`, token, {
+      method: 'POST',
     });
   },
   downloadObject: async (token, objectId, filename) => {

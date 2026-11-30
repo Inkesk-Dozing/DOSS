@@ -182,4 +182,56 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(delBucketRes.status).toBe(200);
   });
+
+  it('supports chunked upload (init -> chunk parts -> complete -> download)', async () => {
+    const loginRes = await request(app).post('/api/auth/register').send({
+      email: 'bob@doss.io',
+      full_name: 'Bob',
+      password: 'password123',
+    });
+    const token = loginRes.body.data.token;
+
+    const bucketRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'video-bucket', visibility: 'private' });
+    const bucketId = bucketRes.body.data.id;
+
+    const part0 = Buffer.alloc(1500, 11);
+    const part1 = Buffer.alloc(1200, 22);
+    const full = Buffer.concat([part0, part1]);
+
+    const initRes = await request(app)
+      .post(`/api/buckets/${bucketId}/uploads/init`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ key: 'demo.mp4', content_type: 'video/mp4', size_bytes: full.length, total_chunks: 2 });
+    expect(initRes.status).toBe(201);
+    const uploadId = initRes.body.data.upload_id;
+
+    const p0Res = await request(app)
+      .post(`/api/uploads/${uploadId}/chunk/0`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Content-Type', 'application/octet-stream')
+      .send(part0);
+    expect(p0Res.status).toBe(200);
+
+    const p1Res = await request(app)
+      .post(`/api/uploads/${uploadId}/chunk/1`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Content-Type', 'application/octet-stream')
+      .send(part1);
+    expect(p1Res.status).toBe(200);
+
+    const compRes = await request(app)
+      .post(`/api/uploads/${uploadId}/complete`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(compRes.status).toBe(201);
+    expect(compRes.body.data.chunk_count).toBe(2);
+
+    const dlRes = await request(app)
+      .get(`/api/objects/${compRes.body.data.id}/download`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(dlRes.status).toBe(200);
+    expect(Buffer.compare(dlRes.body, full)).toBe(0);
+  });
 });

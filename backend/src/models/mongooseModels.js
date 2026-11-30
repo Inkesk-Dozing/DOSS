@@ -104,5 +104,23 @@ export const StorageNodeModel =
   mongoose.models.StorageNode || mongoose.model('StorageNode', StorageNodeSchema);
 export const AuditLogModel =
   mongoose.models.AuditLog || mongoose.model('AuditLog', AuditLogSchema);
+const UploadSessionSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    bucket_id: { type: String, required: true },
+    owner_id: { type: String, required: true },
+    key: { type: String, required: true },
+    content_type: { type: String, default: 'application/octet-stream' },
+    size_bytes: { type: Number, required: true },
+    is_public: { type: Boolean, default: false },
+    total_chunks: { type: Number, required: true },
+    parts: { type: [ChunkSubSchema], default: [] },
+    created_at: { type: Date, default: Date.now, expires: 86400 },
+  },
+  { versionKey: false }
+);
+
 export const ChunkBlobModel =
   mongoose.models.ChunkBlob || mongoose.model('ChunkBlob', ChunkBlobSchema);
+export const UploadSessionModel =
+  mongoose.models.UploadSession || mongoose.model('UploadSession', UploadSessionSchema);
