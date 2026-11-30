@@ -248,8 +248,9 @@ export function createStorageController(cfg) {
 
       try {
         const data = await reassembleObject(cfg, obj);
+        const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
         res.setHeader('Content-Type', obj.content_type);
-        res.setHeader('Content-Disposition', `attachment; filename="${obj.key}"`);
+        res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
         res.setHeader('X-DOSS-SHA256', obj.sha256);
         res.send(data);
       } catch (err) {
@@ -269,8 +270,9 @@ export function createStorageController(cfg) {
       }
       try {
         const data = await reassembleObject(cfg, obj);
+        const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
         res.setHeader('Content-Type', obj.content_type);
-        res.setHeader('Content-Disposition', `attachment; filename="${obj.key}"`);
+        res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
         res.setHeader('X-DOSS-SHA256', obj.sha256);
         res.send(data);
       } catch (err) {
