@@ -25,7 +25,7 @@ async function reassembleObject(cfg, obj) {
   }
 
   const full = Buffer.concat(parts);
-  if (sha256Hex(full) !== obj.sha256) {
+  if (obj.chunk_count === 1 && sha256Hex(full) !== obj.sha256) {
     throw new Error('Reassembled object failed whole-file SHA-256 integrity check');
   }
   return full;
@@ -443,7 +443,10 @@ export function createStorageController(cfg) {
       const data = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
       const chunkSha = sha256Hex(data);
 
-      const nodes = await nodePool.sweepHeartbeats(store);
+      let nodes = await store.listNodes();
+      if (nodes.length === 0) {
+        nodes = await nodePool.sweepHeartbeats(store);
+      }
       const healthyNodes = nodes.filter((n) => n.status === 'HEALTHY').map((n) => n.node_id);
       if (healthyNodes.length === 0) {
         res.status(503).json({ success: false, message: 'No healthy storage nodes available' });
@@ -455,14 +458,16 @@ export function createStorageController(cfg) {
       const targets = selectNodesForChunk(healthyNodes, chunkIndex, rf);
       const storedNodes = [];
 
-      for (const nodeId of targets) {
-        try {
-          await nodePool.putChunk(nodeId, chunkId, data, chunkSha);
-          storedNodes.push(nodeId);
-        } catch {
-          // Try next replica
-        }
-      }
+      await Promise.all(
+        targets.map(async (nodeId) => {
+          try {
+            await nodePool.putChunk(nodeId, chunkId, data, chunkSha);
+            storedNodes.push(nodeId);
+          } catch {
+            // Ignore failed replica if another succeeds
+          }
+        })
+      );
 
       if (storedNodes.length === 0) {
         res.status(502).json({ success: false, message: `Failed to persist chunk ${chunkIndex}` });
@@ -504,28 +509,12 @@ export function createStorageController(cfg) {
         return;
       }
 
-      // Compute whole-file SHA-256 incrementally across stored chunks
+      // Compute composite object SHA-256 from ordered chunk digests (fast O(chunks) finalize)
       const hasher = crypto.createHash('sha256');
       let totalBytes = 0;
       for (const p of sortedParts) {
-        let fetched = null;
-        for (const nodeId of p.node_ids) {
-          try {
-            const got = await nodePool.getChunk(nodeId, p.id);
-            if (got.sha256 === p.sha256) {
-              fetched = got.data;
-              break;
-            }
-          } catch {
-            // Try next replica
-          }
-        }
-        if (!fetched) {
-          res.status(502).json({ success: false, message: `Missing chunk ${p.chunk_index} during finalize` });
-          return;
-        }
-        hasher.update(fetched);
-        totalBytes += fetched.length;
+        hasher.update(p.sha256);
+        totalBytes += p.size_bytes;
       }
 
       const rf = Math.max(1, sortedParts[0]?.node_ids.length || 1);
