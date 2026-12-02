@@ -42,6 +42,25 @@ function verifyPresignedDownload(secret, objectId, expiresRaw, sigRaw) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
+function signPresignedUpload(secret, bucketId, key, maxBytes, expiresUnix) {
+  return crypto
+    .createHmac('sha256', secret)
+    .update(`upload:${bucketId}:${key}:${maxBytes}:${expiresUnix}`)
+    .digest('hex');
+}
+
+function verifyPresignedUpload(secret, bucketId, key, maxBytes, expiresRaw, sigRaw) {
+  const expires = Number(expiresRaw);
+  if (!Number.isInteger(expires) || expires < Math.floor(Date.now() / 1000)) {
+    return false;
+  }
+  const expected = signPresignedUpload(secret, bucketId, key, maxBytes, expires);
+  const actualBuf = Buffer.from(String(sigRaw || ''), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
 function parseByteRange(rangeHeader, totalBytes) {
   if (!rangeHeader || typeof rangeHeader !== 'string') return null;
   const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
@@ -395,6 +414,110 @@ export function createStorageController(cfg) {
       }
       setObjectMetadataHeaders(res, obj);
       res.status(200).end();
+    },
+
+    async createPresignedUploadUrl(req, res) {
+      const bucket = await store.getBucket(String(req.params.bucketId));
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      if (bucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      const key = String(req.body?.key || '').trim();
+      if (!key) {
+        res.status(400).json({ success: false, message: 'key is required' });
+        return;
+      }
+      const maxBytes = Math.max(1, Number(req.body?.max_bytes ?? 10 * 1024 * 1024));
+      const rawTtl = Number(req.body?.expires_in ?? 300);
+      const ttlSeconds = Number.isFinite(rawTtl) ? Math.min(Math.max(Math.floor(rawTtl), 10), 604800) : 300;
+      const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
+      const secret = cfg.jwtSecret || process.env.JWT_SECRET || 'doss-presign-secret';
+      const sig = signPresignedUpload(secret, bucket.id, key, maxBytes, expires);
+      const qs = new URLSearchParams({
+        bucket_id: bucket.id,
+        key,
+        max_bytes: String(maxBytes),
+        expires: String(expires),
+        sig,
+      });
+      res.status(201).json({
+        success: true,
+        message: 'Presigned upload URL created',
+        data: { url: `/api/presigned/upload?${qs.toString()}`, expires, max_bytes: maxBytes },
+      });
+    },
+
+    async uploadPresignedObject(req, res) {
+      const bucketId = String(req.query.bucket_id || '');
+      const key = String(req.query.key || '');
+      const maxBytes = Number(req.query.max_bytes || 0);
+      const secret = cfg.jwtSecret || process.env.JWT_SECRET || 'doss-presign-secret';
+      if (!bucketId || !key || !verifyPresignedUpload(secret, bucketId, key, maxBytes, req.query.expires, req.query.sig)) {
+        res.status(403).json({ success: false, message: 'Invalid or expired presigned upload URL' });
+        return;
+      }
+      const bucket = await store.getBucket(bucketId);
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
+      if (data.length > maxBytes) {
+        res.status(413).json({ success: false, message: 'Payload exceeds presigned max_bytes limit' });
+        return;
+      }
+      const usage = await store.getUsageDashboard(bucket.owner_id);
+      if (usage.used_bytes + data.length > usage.quota_bytes) {
+        res.status(413).json({ success: false, message: 'Storage quota exceeded' });
+        return;
+      }
+      let nodes = await store.listNodes();
+      if (nodes.length === 0) nodes = await nodePool.sweepHeartbeats(store);
+      const healthyNodes = nodes.filter((n) => n.status === 'HEALTHY').map((n) => n.node_id);
+      if (healthyNodes.length === 0) {
+        res.status(503).json({ success: false, message: 'No healthy storage nodes available' });
+        return;
+      }
+      const objectId = uuidv4();
+      const fileSha256 = sha256Hex(data);
+      const rawChunks = splitIntoChunks(data, cfg.chunkSizeBytes);
+      const rf = Math.max(1, Math.min(cfg.replicationFactor, healthyNodes.length));
+      const chunkMetas = [];
+      for (const chunk of rawChunks) {
+        const chunkId = `${objectId}-c${chunk.index}`;
+        const targets = selectNodesForChunk(healthyNodes, chunk.index, rf);
+        const storedNodes = [];
+        for (const nodeId of targets) {
+          try {
+            await nodePool.putChunk(nodeId, chunkId, chunk.data, chunk.sha256);
+            storedNodes.push(nodeId);
+          } catch {}
+        }
+        if (storedNodes.length === 0) {
+          res.status(502).json({ success: false, message: `Failed to replicate chunk ${chunk.index}` });
+          return;
+        }
+        chunkMetas.push({ id: chunkId, chunk_index: chunk.index, size_bytes: chunk.data.length, sha256: chunk.sha256, node_ids: storedNodes });
+      }
+      const obj = {
+        id: objectId,
+        bucket_id: bucket.id,
+        owner_id: bucket.owner_id,
+        key,
+        content_type: String(req.headers['content-type'] || 'application/octet-stream'),
+        size_bytes: data.length,
+        sha256: fileSha256,
+        chunk_count: chunkMetas.length,
+        replication_factor: rf,
+        is_public: bucket.visibility === 'public',
+        created_at: new Date().toISOString(),
+      };
+      await store.createObject(obj, chunkMetas.map((c) => ({ ...c, object_id: objectId })));
+      res.status(201).json({ success: true, message: 'Presigned object uploaded', data: obj });
     },
 
     async createPresignedUrl(req, res) {
