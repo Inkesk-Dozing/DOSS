@@ -278,4 +278,44 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
     expect(headPubOk.status).toBe(200);
     expect(headPubOk.headers['content-length']).toBe(String(payload.length));
   });
+
+  it('supports ETag and If-None-Match 304 conditional caching on downloads', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'etag@doss.io',
+      full_name: 'ETag User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'etag-bucket', visibility: 'public' });
+    const bucketId = bRes.body.data.id;
+
+    const payload = Buffer.from('cacheable object bytes');
+    const upRes = await request(app)
+      .post(`/api/buckets/${bucketId}/objects`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', payload, 'cache.txt');
+    const objId = upRes.body.data.id;
+    const expectedEtag = `"${upRes.body.data.sha256}"`;
+
+    const first = await request(app)
+      .get(`/api/objects/${objId}/download`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(first.status).toBe(200);
+    expect(first.headers['etag']).toBe(expectedEtag);
+
+    const cachedPriv = await request(app)
+      .get(`/api/objects/${objId}/download`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('If-None-Match', expectedEtag);
+    expect(cachedPriv.status).toBe(304);
+
+    const cachedPub = await request(app)
+      .get(`/api/public/objects/${objId}`)
+      .set('If-None-Match', upRes.body.data.sha256);
+    expect(cachedPub.status).toBe(304);
+  });
 });
