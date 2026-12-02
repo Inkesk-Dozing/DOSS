@@ -228,6 +228,30 @@ export function createStorageController(cfg) {
       }
     },
 
+    async updateBucket(req, res) {
+      const bucket = await store.getBucket(String(req.params.bucketId));
+      if (!bucket) {
+        res.status(404).json({ success: false, message: 'Bucket not found' });
+        return;
+      }
+      if (bucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      if (req.body?.visibility === 'public' || req.body?.visibility === 'private') {
+        bucket.visibility = req.body.visibility;
+      }
+      if (typeof req.body?.name === 'string' && req.body.name.trim()) {
+        const cleanName = req.body.name.trim().toLowerCase();
+        if (cleanName.length < 3 || !/^[a-z0-9-]+$/.test(cleanName)) {
+          res.status(400).json({ success: false, message: 'Invalid bucket name' });
+          return;
+        }
+        bucket.name = cleanName;
+      }
+      res.json({ success: true, message: 'Bucket updated', data: bucket });
+    },
+
     async deleteBucket(req, res) {
       const bucket = await store.getBucket(String(req.params.bucketId));
       if (!bucket) {

@@ -43,6 +43,7 @@ export function buildApiRouter(deps) {
   // Buckets & Objects
   router.get('/buckets', auth, storageCtrl.listBuckets);
   router.post('/buckets', auth, storageCtrl.createBucket);
+  router.patch('/buckets/:bucketId', auth, storageCtrl.updateBucket);
   router.delete('/buckets/:bucketId', auth, storageCtrl.deleteBucket);
   router.get('/buckets/:bucketId/objects', auth, storageCtrl.listObjects);
   router.post('/buckets/:bucketId/objects', auth, upload.single('file'), storageCtrl.uploadObject);
