@@ -93,6 +93,7 @@ export function buildApiRouter(deps) {
     storageCtrl.uploadChunkPart
   );
   router.post('/uploads/:uploadId/complete', auth, storageCtrl.completeChunkedUpload);
+  router.delete('/uploads/:uploadId', auth, storageCtrl.abortChunkedUpload);
   router.head('/objects/:objectId', auth, storageCtrl.headObject);
   router.post('/objects/:objectId/presign', auth, storageCtrl.createPresignedUrl);
   router.get('/objects/:objectId/download', auth, storageCtrl.downloadObject);
