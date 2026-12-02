@@ -75,8 +75,14 @@ export function createAdminController(store, nodePool) {
       }
     },
 
-    async listAuditLogs(_req, res) {
-      const logs = await store.listAuditLogs(100);
+    async listAuditLogs(req, res) {
+      const rawLimit = Number(req.query?.limit ?? 100);
+      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 500) : 100;
+      const actionFilter = typeof req.query?.action === 'string' ? req.query.action.trim().toUpperCase() : '';
+      let logs = await store.listAuditLogs(limit);
+      if (actionFilter) {
+        logs = logs.filter((entry) => String(entry.action).toUpperCase() === actionFilter);
+      }
       res.json({ success: true, message: 'Audit logs retrieved', data: logs });
     },
 
