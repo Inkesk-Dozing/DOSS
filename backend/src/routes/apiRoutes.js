@@ -17,6 +17,7 @@ export function buildApiRouter(deps) {
     nodePool: deps.nodePool,
     chunkSizeBytes: deps.chunkSizeBytes,
     replicationFactor: deps.replicationFactor,
+    jwtSecret: deps.jwtSecret,
   });
   const adminCtrl = createAdminController(deps.store, deps.nodePool);
 
@@ -26,6 +27,7 @@ export function buildApiRouter(deps) {
   });
   router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
   router.head('/public/objects/:objectId', storageCtrl.headPublicObject);
+  router.get('/presigned/:objectId', storageCtrl.downloadPresignedObject);
 
   // Auth (Access + Refresh Tokens)
   router.post('/auth/register', authCtrl.register);
@@ -52,6 +54,7 @@ export function buildApiRouter(deps) {
   );
   router.post('/uploads/:uploadId/complete', auth, storageCtrl.completeChunkedUpload);
   router.head('/objects/:objectId', auth, storageCtrl.headObject);
+  router.post('/objects/:objectId/presign', auth, storageCtrl.createPresignedUrl);
   router.get('/objects/:objectId/download', auth, storageCtrl.downloadObject);
   router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
   router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);

@@ -368,4 +368,46 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
     expect(r3.status).toBe(416);
     expect(r3.headers['content-range']).toBe('bytes */5000');
   });
+
+  it('supports HMAC-SHA256 presigned download URLs and rejects tampered/expired signatures', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'presign@doss.io',
+      full_name: 'Presign User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'presign-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    const payload = Buffer.from('secret presigned payload');
+    const upRes = await request(app)
+      .post(`/api/buckets/${bucketId}/objects`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', payload, 'secret.txt');
+    const objId = upRes.body.data.id;
+
+    const signRes = await request(app)
+      .post(`/api/objects/${objId}/presign`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ expires_in: 120 });
+    expect(signRes.status).toBe(201);
+    const signedUrl = signRes.body.data.url;
+
+    // Works without JWT
+    const dlRes = await request(app).get(signedUrl);
+    expect(dlRes.status).toBe(200);
+    expect(dlRes.text).toBe(payload.toString());
+
+    // Tampered signature rejected
+    const tampered = await request(app).get(`${signedUrl}0`);
+    expect(tampered.status).toBe(403);
+
+    // Expired timestamp rejected
+    const expired = await request(app).get(`/api/presigned/${objId}?expires=1000&sig=deadbeef`);
+    expect(expired.status).toBe(403);
+  });
 });

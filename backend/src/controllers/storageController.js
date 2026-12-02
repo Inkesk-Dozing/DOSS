@@ -26,6 +26,22 @@ function isEtagMatch(ifNoneMatchHeader, sha256) {
   return tags.includes('*') || tags.includes(sha256);
 }
 
+function signPresignedDownload(secret, objectId, expiresUnix) {
+  return crypto.createHmac('sha256', secret).update(`${objectId}:${expiresUnix}`).digest('hex');
+}
+
+function verifyPresignedDownload(secret, objectId, expiresRaw, sigRaw) {
+  const expires = Number(expiresRaw);
+  if (!Number.isInteger(expires) || expires < Math.floor(Date.now() / 1000)) {
+    return false;
+  }
+  const expected = signPresignedDownload(secret, objectId, expires);
+  const actualBuf = Buffer.from(String(sigRaw || ''), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
 function parseByteRange(rangeHeader, totalBytes) {
   if (!rangeHeader || typeof rangeHeader !== 'string') return null;
   const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
@@ -362,6 +378,55 @@ export function createStorageController(cfg) {
       }
       setObjectMetadataHeaders(res, obj);
       res.status(200).end();
+    },
+
+    async createPresignedUrl(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const secret = cfg.jwtSecret || process.env.JWT_SECRET || 'doss-presign-secret';
+      const rawTtl = Number(req.body?.expires_in ?? 300);
+      const ttlSeconds = Number.isFinite(rawTtl) ? Math.min(Math.max(Math.floor(rawTtl), 10), 604800) : 300;
+      const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
+      const sig = signPresignedDownload(secret, obj.id, expires);
+
+      res.status(201).json({
+        success: true,
+        message: 'Presigned download URL created',
+        data: {
+          url: `/api/presigned/${obj.id}?expires=${expires}&sig=${sig}`,
+          expires,
+          expires_at: new Date(expires * 1000).toISOString(),
+        },
+      });
+    },
+
+    async downloadPresignedObject(req, res) {
+      const objectId = String(req.params.objectId);
+      const secret = cfg.jwtSecret || process.env.JWT_SECRET || 'doss-presign-secret';
+      if (!verifyPresignedDownload(secret, objectId, req.query.expires, req.query.sig)) {
+        res.status(403).json({ success: false, message: 'Invalid or expired presigned URL' });
+        return;
+      }
+
+      const obj = await store.getObject(objectId);
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+
+      try {
+        await serveObjectDownload(cfg, req, res, obj);
+      } catch (err) {
+        res.status(502).json({ success: false, message: err?.message || 'Download failed' });
+      }
     },
 
     async downloadObject(req, res) {
