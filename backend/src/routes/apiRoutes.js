@@ -29,7 +29,20 @@ export function buildApiRouter(deps) {
   const adminCtrl = createAdminController(deps.store, deps.nodePool);
 
   // Health & Public
-  router.get('/health', (_req, res) => {
+  router.get('/health', async (req, res) => {
+    if (req.query.verbose === '1') {
+      const nodes = await deps.store.listNodes();
+      const healthyNodes = nodes.filter((n) => n.status === 'HEALTHY').length;
+      res.json({
+        success: true,
+        service: 'DOSS-express-control-plane',
+        status: 'ok',
+        uptime_seconds: Math.floor(process.uptime()),
+        nodes_total: nodes.length,
+        nodes_healthy: healthyNodes,
+      });
+      return;
+    }
     res.json({ success: true, service: 'DOSS-express-control-plane', status: 'ok' });
   });
   router.get('/metrics', async (_req, res) => {
