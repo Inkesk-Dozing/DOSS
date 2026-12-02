@@ -410,4 +410,48 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
     const expired = await request(app).get(`/api/presigned/${objId}?expires=1000&sig=deadbeef`);
     expect(expired.status).toBe(403);
   });
+
+  it('supports bucket prefix search and cursor pagination on object listing', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'prefix@doss.io',
+      full_name: 'Prefix User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'prefix-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    for (const name of ['logs-a.txt', 'logs-b.txt', 'images-c.png']) {
+      const up = await request(app)
+        .post(`/api/buckets/${bucketId}/objects`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', Buffer.from(`data:${name}`), name);
+      expect(up.status).toBe(201);
+    }
+
+    const prefixRes = await request(app)
+      .get(`/api/buckets/${bucketId}/objects?prefix=logs-`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(prefixRes.status).toBe(200);
+    expect(prefixRes.body.data).toHaveLength(2);
+    expect(prefixRes.body.data.every((o) => o.key.startsWith('logs-'))).toBe(true);
+
+    const page1 = await request(app)
+      .get(`/api/buckets/${bucketId}/objects?limit=2`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(page1.status).toBe(200);
+    expect(page1.body.data).toHaveLength(2);
+    expect(page1.body.next_cursor).toBeTruthy();
+
+    const page2 = await request(app)
+      .get(`/api/buckets/${bucketId}/objects?limit=2&cursor=${page1.body.next_cursor}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(page2.status).toBe(200);
+    expect(page2.body.data).toHaveLength(1);
+    expect(page2.body.next_cursor).toBeNull();
+  });
 });
