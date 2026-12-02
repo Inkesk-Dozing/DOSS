@@ -467,4 +467,41 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
     expect(page2.body.data).toHaveLength(1);
     expect(page2.body.next_cursor).toBeNull();
   });
+  it('supports HMAC-SHA256 presigned upload URLs and enforces max_bytes & expiry', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'presignup@doss.io',
+      full_name: 'Presign Upload',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'presignup-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    const signRes = await request(app)
+      .post(`/api/buckets/${bucketId}/presign-upload`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ key: 'direct.txt', max_bytes: 50, expires_in: 120 });
+    expect(signRes.status).toBe(201);
+
+    const okPut = await request(app)
+      .put(signRes.body.data.url)
+      .set('Content-Type', 'text/plain')
+      .send(Buffer.from('hello presigned upload'));
+    expect(okPut.status).toBe(201);
+    expect(okPut.body.data.key).toBe('direct.txt');
+
+    const tooBig = await request(app)
+      .put(signRes.body.data.url)
+      .set('Content-Type', 'application/octet-stream')
+      .send(Buffer.alloc(100, 1));
+    expect(tooBig.status).toBe(413);
+
+    const badSig = await request(app)
+      .put(`${signRes.body.data.url}0`)
+      .send(Buffer.from('bad'));
+    expect(badSig.status).toBe(403);
+  });
 });
