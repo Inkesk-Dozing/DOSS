@@ -18,6 +18,14 @@ function setObjectMetadataHeaders(res, obj) {
   }
 }
 
+function isEtagMatch(ifNoneMatchHeader, sha256) {
+  if (!ifNoneMatchHeader) return false;
+  const tags = String(ifNoneMatchHeader)
+    .split(',')
+    .map((t) => t.trim().replace(/^W\//i, '').replace(/^"|"$/g, ''));
+  return tags.includes('*') || tags.includes(sha256);
+}
+
 async function reassembleObject(cfg, obj) {
   const chunks = await cfg.store.getChunksForObject(obj.id);
   const parts = [];
@@ -289,12 +297,17 @@ export function createStorageController(cfg) {
         return;
       }
 
+      if (isEtagMatch(req.headers['if-none-match'], obj.sha256)) {
+        setObjectMetadataHeaders(res, obj);
+        res.status(304).end();
+        return;
+      }
+
       try {
         const data = await reassembleObject(cfg, obj);
         const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
-        res.setHeader('Content-Type', obj.content_type);
+        setObjectMetadataHeaders(res, obj);
         res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
-        res.setHeader('X-DOSS-SHA256', obj.sha256);
         res.send(data);
       } catch (err) {
         res.status(502).json({ success: false, message: err?.message || 'Download failed' });
@@ -311,12 +324,17 @@ export function createStorageController(cfg) {
         res.status(403).json({ success: false, message: 'Object is private; authentication required' });
         return;
       }
+      if (isEtagMatch(req.headers['if-none-match'], obj.sha256)) {
+        setObjectMetadataHeaders(res, obj);
+        res.status(304).end();
+        return;
+      }
+
       try {
         const data = await reassembleObject(cfg, obj);
         const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
-        res.setHeader('Content-Type', obj.content_type);
+        setObjectMetadataHeaders(res, obj);
         res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
-        res.setHeader('X-DOSS-SHA256', obj.sha256);
         res.send(data);
       } catch (err) {
         res.status(502).json({ success: false, message: err?.message || 'Download failed' });
