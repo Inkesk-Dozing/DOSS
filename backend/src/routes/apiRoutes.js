@@ -111,6 +111,7 @@ export function buildApiRouter(deps) {
   router.get('/admin/users', auth, requireAdmin, adminCtrl.listUsers);
   router.patch('/admin/users/:userId/quota', auth, requireAdmin, adminCtrl.updateQuota);
   router.get('/admin/audit-logs', auth, requireAdmin, adminCtrl.listAuditLogs);
+  router.get('/admin/stats', auth, requireAdmin, adminCtrl.getClusterStats);
   router.get('/admin/storage-tree', auth, requireAdmin, adminCtrl.getStorageTree);
 
   return router;

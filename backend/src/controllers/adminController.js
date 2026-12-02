@@ -86,6 +86,34 @@ export function createAdminController(store, nodePool) {
       res.json({ success: true, message: 'Audit logs retrieved', data: logs });
     },
 
+    async getClusterStats(_req, res) {
+      const [users, nodes, tree] = await Promise.all([
+        store.listUsers(),
+        store.listNodes(),
+        store.getAdminStorageTree(),
+      ]);
+      const totalUsedBytes = users.reduce((acc, u) => acc + (u.used_bytes || 0), 0);
+      const totalQuotaBytes = users.reduce((acc, u) => acc + (u.quota_bytes || 0), 0);
+      const totalBuckets = tree.reduce((acc, u) => acc + (u.buckets?.length || 0), 0);
+      const totalObjects = tree.reduce(
+        (acc, u) => acc + (u.buckets || []).reduce((bAcc, b) => bAcc + (b.objects?.length || 0), 0),
+        0
+      );
+      res.json({
+        success: true,
+        message: 'Cluster stats retrieved',
+        data: {
+          users_count: users.length,
+          buckets_count: totalBuckets,
+          objects_count: totalObjects,
+          nodes_total: nodes.length,
+          nodes_healthy: nodes.filter((n) => n.status === 'HEALTHY').length,
+          used_bytes: totalUsedBytes,
+          quota_bytes: totalQuotaBytes,
+        },
+      });
+    },
+
     async getStorageTree(_req, res) {
       const tree = await store.getAdminStorageTree();
       res.json({ success: true, message: 'Tenant storage tree retrieved', data: tree });
