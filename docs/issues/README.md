@@ -40,7 +40,7 @@ flowchart LR
 | **Phase 2** | M2: Storage & Replication | Multipart Upload, Chunking, SHA-256, Replication, Failover, Quotas, ACLs, MongoDB Aggregation Pipelines | `multer`, `node:crypto`, Mongoose Aggregations, gRPC | `#021 – #040` (20) | Implemented |
 | **Phase 3** | M3: Web Console | React Object Drive, Live `Socket.IO` Telemetry, Integrity Modal, Usage Dashboard, Node Health & Admin Console | React 18 (JSX), Vite, Tailwind v4, `socket.io-client` | `#041 – #060` (20) | Implemented |
 | **Phase 4** | M4: Containerization & Delivery | Multi-Stage Dockerfiles, 6-Service Compose (`mongo:7`), Vitest/Supertest E2E, API & Architecture Docs | Docker, Nginx, Vitest, Supertest | `#061 – #080` (20) | Implemented |
-| **Phase 5** | M5: Object Semantics | Resumable Multipart Uploads, HTTP Range (`206`), Versioning, Retention, Presigned URLs, S3 Adapter | Express, Mongoose, HMAC-SHA256 | `#081 – #100` (20) | Planned |
+| **Phase 5** | M5: Object Semantics | Resumable Multipart Uploads, HTTP Range (`206`), Versioning, Retention, Presigned URLs, S3 Adapter | Express, Mongoose, HMAC-SHA256 | `#081 – #100` (20) | In Progress |
 | **Phase 6** | M6: Rust Data Plane | Cargo Workspace, `tonic-build`, Rust `LocalStorageNode`, Zero-Copy Streaming, Rolling Swap | Rust, Tokio, Tonic, Prost, `protoc-bin-vendored` | `#101 – #120` (20) | Planned |
 | **Phase 7** | M7: Rust Control Plane | Axum Router, SQLx PostgreSQL Migration, Argon2id Auth, HTTP/2 Channel Pool, Parity Suite, Cutover | Rust, Axum, SQLx, Argon2, Tower-HTTP | `#121 – #140` (20) | Planned |
 | **Phase 8** | M8: Erasure & Self-Heal | Consistent Hashing Ring, Reed-Solomon (`k=4,m=2`), Bit-Rot Scrubber, Node Drain/Rebalance | Rust, `reed-solomon-erasure`, Tokio | `#141 – #160` (20) | Planned |
