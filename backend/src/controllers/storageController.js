@@ -240,8 +240,25 @@ export function createStorageController(cfg) {
         res.status(403).json({ success: false, message: 'Not authorized' });
         return;
       }
-      const objects = await store.listObjectsInBucket(bucket.id);
-      res.json({ success: true, message: 'Objects listed', data: objects });
+      const allObjects = await store.listObjectsInBucket(bucket.id);
+      const prefix = typeof req.query.prefix === 'string' ? req.query.prefix : '';
+      const filtered = prefix ? allObjects.filter((o) => o.key.startsWith(prefix)) : allObjects;
+
+      const hasPagination = req.query.limit !== undefined || req.query.cursor !== undefined;
+      if (!hasPagination) {
+        res.json({ success: true, message: 'Objects listed', data: filtered });
+        return;
+      }
+
+      const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+      const cursorIdx = cursor ? filtered.findIndex((o) => o.id === cursor) : -1;
+      const afterCursor = cursorIdx >= 0 ? filtered.slice(cursorIdx + 1) : filtered;
+      const rawLimit = Number(req.query.limit ?? 50);
+      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 200) : 50;
+      const page = afterCursor.slice(0, limit);
+      const next_cursor = afterCursor.length > limit && page.length > 0 ? page[page.length - 1].id : null;
+
+      res.json({ success: true, message: 'Objects listed', data: page, next_cursor });
     },
 
     async uploadObject(req, res) {
