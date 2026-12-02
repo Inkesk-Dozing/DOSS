@@ -547,4 +547,45 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(delRes.status).toBe(204);
   });
+  it('supports chunked upload session status and abort cleanup', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'abort@doss.io',
+      full_name: 'Abort User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'abort-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    const initRes = await request(app)
+      .post(`/api/buckets/${bucketId}/uploads/init`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ key: 'aborted.bin', size_bytes: 2048, total_chunks: 2 });
+    const uploadId = initRes.body.data.upload_id;
+
+    await request(app)
+      .post(`/api/uploads/${uploadId}/chunk/0`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Content-Type', 'application/octet-stream')
+      .send(Buffer.alloc(1024, 5));
+
+    const statusRes = await request(app)
+      .get(`/api/uploads/${uploadId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.data.uploaded_chunks).toEqual([0]);
+
+    const abortRes = await request(app)
+      .delete(`/api/uploads/${uploadId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(abortRes.status).toBe(200);
+
+    const missingRes = await request(app)
+      .get(`/api/uploads/${uploadId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(missingRes.status).toBe(404);
+  });
 });
