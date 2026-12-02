@@ -4,11 +4,13 @@ import { createAdminController } from '../controllers/adminController.js';
 import { createAuthController } from '../controllers/authController.js';
 import { createStorageController } from '../controllers/storageController.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 
 const upload = multer({ storage: multer.memoryStorage() });
 
 export function buildApiRouter(deps) {
   const router = Router();
+  const authLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const auth = authenticate(deps.jwtSecret);
 
   const authCtrl = createAuthController(deps.store, deps.jwtSecret);
@@ -31,8 +33,8 @@ export function buildApiRouter(deps) {
   router.put('/presigned/upload', express.raw({ type: '*/*', limit: '20mb' }), storageCtrl.uploadPresignedObject);
 
   // Auth (Access + Refresh Tokens)
-  router.post('/auth/register', authCtrl.register);
-  router.post('/auth/login', authCtrl.login);
+  router.post('/auth/register', authLimiter, authCtrl.register);
+  router.post('/auth/login', authLimiter, authCtrl.login);
   router.post('/auth/refresh', authCtrl.refresh);
   router.post('/auth/logout', auth, authCtrl.logout);
 
