@@ -928,6 +928,25 @@ export function createStorageController(cfg) {
       });
     },
 
+    async abortChunkedUpload(req, res) {
+      const session = await store.getUploadSession(String(req.params.uploadId));
+      if (!session) {
+        res.status(404).json({ success: false, message: 'Upload session not found' });
+        return;
+      }
+      if (session.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      for (const p of session.parts || []) {
+        for (const nodeId of p.node_ids || []) {
+          await nodePool.deleteChunk(nodeId, p.id).catch(() => {});
+        }
+      }
+      await store.deleteUploadSession(session.id);
+      res.json({ success: true, message: 'Chunked upload aborted and chunks cleaned up' });
+    },
+
     async completeChunkedUpload(req, res) {
       const session = await store.getUploadSession(String(req.params.uploadId));
       if (!session) {
