@@ -92,6 +92,7 @@ export function buildApiRouter(deps) {
     express.raw({ type: 'application/octet-stream', limit: '4mb' }),
     storageCtrl.uploadChunkPart
   );
+  router.get('/uploads/:uploadId', auth, storageCtrl.getChunkedUploadStatus);
   router.post('/uploads/:uploadId/complete', auth, storageCtrl.completeChunkedUpload);
   router.delete('/uploads/:uploadId', auth, storageCtrl.abortChunkedUpload);
   router.head('/objects/:objectId', auth, storageCtrl.headObject);
