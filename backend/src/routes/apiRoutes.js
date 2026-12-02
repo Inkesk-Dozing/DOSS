@@ -28,6 +28,7 @@ export function buildApiRouter(deps) {
   router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
   router.head('/public/objects/:objectId', storageCtrl.headPublicObject);
   router.get('/presigned/:objectId', storageCtrl.downloadPresignedObject);
+  router.put('/presigned/upload', express.raw({ type: '*/*', limit: '20mb' }), storageCtrl.uploadPresignedObject);
 
   // Auth (Access + Refresh Tokens)
   router.post('/auth/register', authCtrl.register);
@@ -45,6 +46,7 @@ export function buildApiRouter(deps) {
   router.delete('/buckets/:bucketId', auth, storageCtrl.deleteBucket);
   router.get('/buckets/:bucketId/objects', auth, storageCtrl.listObjects);
   router.post('/buckets/:bucketId/objects', auth, upload.single('file'), storageCtrl.uploadObject);
+  router.post('/buckets/:bucketId/presign-upload', auth, storageCtrl.createPresignedUploadUrl);
   router.post('/buckets/:bucketId/uploads/init', auth, storageCtrl.initChunkedUpload);
   router.post(
     '/uploads/:uploadId/chunk/:index',
