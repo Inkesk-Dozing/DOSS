@@ -318,4 +318,54 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
       .set('If-None-Match', upRes.body.data.sha256);
     expect(cachedPub.status).toBe(304);
   });
+
+  it('supports HTTP Range 206 partial content and 416 invalid range on multi-chunk downloads', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'range@doss.io',
+      full_name: 'Range User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'range-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    const payload = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 251));
+    const upRes = await request(app)
+      .post(`/api/buckets/${bucketId}/objects`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', payload, 'range.bin');
+    expect(upRes.status).toBe(201);
+    const objId = upRes.body.data.id;
+
+    // Cross-chunk range (chunkSizeBytes = 2048 -> spans chunk 0 and chunk 1)
+    const r1 = await request(app)
+      .get(`/api/objects/${objId}/download`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Range', 'bytes=2000-2100');
+    expect(r1.status).toBe(206);
+    expect(r1.headers['content-range']).toBe('bytes 2000-2100/5000');
+    expect(r1.headers['content-length']).toBe('101');
+    expect(Buffer.compare(r1.body, payload.subarray(2000, 2101))).toBe(0);
+
+    // Suffix range
+    const r2 = await request(app)
+      .get(`/api/objects/${objId}/download`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Range', 'bytes=-100');
+    expect(r2.status).toBe(206);
+    expect(r2.headers['content-range']).toBe('bytes 4900-4999/5000');
+    expect(Buffer.compare(r2.body, payload.subarray(4900))).toBe(0);
+
+    // Out-of-bounds range
+    const r3 = await request(app)
+      .get(`/api/objects/${objId}/download`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Range', 'bytes=9999-10000');
+    expect(r3.status).toBe(416);
+    expect(r3.headers['content-range']).toBe('bytes */5000');
+  });
 });
