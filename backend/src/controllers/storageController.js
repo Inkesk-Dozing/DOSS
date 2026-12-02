@@ -10,6 +10,11 @@ function setObjectMetadataHeaders(res, obj) {
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('X-DOSS-SHA256', obj.sha256);
   res.setHeader('X-DOSS-Chunk-Count', String(obj.chunk_count));
+  if (obj.metadata && typeof obj.metadata === 'object') {
+    for (const [k, v] of Object.entries(obj.metadata)) {
+      if (/^[a-z0-9-]+$/i.test(k)) res.setHeader(`X-DOSS-Meta-${k}`, String(v));
+    }
+  }
   if (obj.created_at) {
     const dt = new Date(obj.created_at);
     if (!Number.isNaN(dt.getTime())) {
@@ -657,6 +662,30 @@ export function createStorageController(cfg) {
         message: 'Object integrity verification complete',
         data: results,
       });
+    },
+
+    async updateObjectMetadata(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      const incoming = req.body?.metadata;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        res.status(400).json({ success: false, message: 'metadata object required' });
+        return;
+      }
+      const sanitized = {};
+      for (const [k, v] of Object.entries(incoming)) {
+        const cleanKey = String(k).trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+        if (cleanKey) sanitized[cleanKey] = String(v);
+      }
+      obj.metadata = { ...(obj.metadata || {}), ...sanitized };
+      res.json({ success: true, message: 'Object metadata updated', data: { object_id: obj.id, metadata: obj.metadata } });
     },
 
     async updateObjectVisibility(req, res) {

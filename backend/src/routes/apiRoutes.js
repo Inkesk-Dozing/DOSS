@@ -59,6 +59,7 @@ export function buildApiRouter(deps) {
   router.post('/objects/:objectId/presign', auth, storageCtrl.createPresignedUrl);
   router.get('/objects/:objectId/download', auth, storageCtrl.downloadObject);
   router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
+  router.patch('/objects/:objectId/metadata', auth, storageCtrl.updateObjectMetadata);
   router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);
   router.delete('/objects/:objectId', auth, storageCtrl.deleteObject);
 
