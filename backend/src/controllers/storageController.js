@@ -26,25 +26,52 @@ function isEtagMatch(ifNoneMatchHeader, sha256) {
   return tags.includes('*') || tags.includes(sha256);
 }
 
+function parseByteRange(rangeHeader, totalBytes) {
+  if (!rangeHeader || typeof rangeHeader !== 'string') return null;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match || totalBytes <= 0) return { valid: false };
+
+  const [, startStr, endStr] = match;
+  if (startStr === '' && endStr === '') return { valid: false };
+
+  let start;
+  let end;
+  if (startStr === '') {
+    const suffix = Number(endStr);
+    if (!Number.isInteger(suffix) || suffix <= 0) return { valid: false };
+    start = Math.max(0, totalBytes - suffix);
+    end = totalBytes - 1;
+  } else {
+    start = Number(startStr);
+    end = endStr === '' ? totalBytes - 1 : Math.min(Number(endStr), totalBytes - 1);
+  }
+
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= totalBytes || start > end) {
+    return { valid: false };
+  }
+  return { valid: true, start, end };
+}
+
+async function fetchVerifiedChunk(cfg, chunk) {
+  for (const nodeId of chunk.node_ids) {
+    try {
+      const res = await cfg.nodePool.getChunk(nodeId, chunk.id);
+      if (res.sha256 === chunk.sha256 && sha256Hex(res.data) === chunk.sha256) {
+        return res.data;
+      }
+    } catch {
+      // Failover to next replica
+    }
+  }
+  throw new Error(`No healthy replica found for chunk ${chunk.id}`);
+}
+
 async function reassembleObject(cfg, obj) {
   const chunks = await cfg.store.getChunksForObject(obj.id);
   const parts = [];
 
   for (const chunk of chunks) {
-    let fetched = null;
-    for (const nodeId of chunk.node_ids) {
-      try {
-        const res = await cfg.nodePool.getChunk(nodeId, chunk.id);
-        if (res.sha256 === chunk.sha256 && sha256Hex(res.data) === chunk.sha256) {
-          fetched = res.data;
-          break;
-        }
-      } catch {
-        // Failover to next replica
-      }
-    }
-    if (!fetched) throw new Error(`No healthy replica found for chunk ${chunk.id}`);
-    parts.push(fetched);
+    parts.push(await fetchVerifiedChunk(cfg, chunk));
   }
 
   const full = Buffer.concat(parts);
@@ -52,6 +79,57 @@ async function reassembleObject(cfg, obj) {
     throw new Error('Reassembled object failed whole-file SHA-256 integrity check');
   }
   return full;
+}
+
+async function reassembleRange(cfg, obj, start, end) {
+  const chunks = (await cfg.store.getChunksForObject(obj.id)).sort((a, b) => a.chunk_index - b.chunk_index);
+  const slices = [];
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    const chunkStart = offset;
+    const chunkEnd = offset + chunk.size_bytes - 1;
+    offset += chunk.size_bytes;
+
+    if (chunkEnd < start || chunkStart > end) continue;
+
+    const data = await fetchVerifiedChunk(cfg, chunk);
+    const sliceStart = Math.max(0, start - chunkStart);
+    const sliceEnd = Math.min(chunk.size_bytes - 1, end - chunkStart) + 1;
+    slices.push(data.subarray(sliceStart, sliceEnd));
+  }
+
+  return Buffer.concat(slices);
+}
+
+async function serveObjectDownload(cfg, req, res, obj) {
+  if (isEtagMatch(req.headers['if-none-match'], obj.sha256)) {
+    setObjectMetadataHeaders(res, obj);
+    res.status(304).end();
+    return;
+  }
+
+  const rangeHeader = req.headers.range;
+  if (rangeHeader) {
+    const parsed = parseByteRange(rangeHeader, obj.size_bytes);
+    if (!parsed || !parsed.valid) {
+      res.setHeader('Content-Range', `bytes */${obj.size_bytes}`);
+      res.status(416).json({ success: false, message: 'Range Not Satisfiable' });
+      return;
+    }
+    const slice = await reassembleRange(cfg, obj, parsed.start, parsed.end);
+    setObjectMetadataHeaders(res, obj);
+    res.setHeader('Content-Range', `bytes ${parsed.start}-${parsed.end}/${obj.size_bytes}`);
+    res.setHeader('Content-Length', String(slice.length));
+    res.status(206).send(slice);
+    return;
+  }
+
+  const data = await reassembleObject(cfg, obj);
+  const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
+  setObjectMetadataHeaders(res, obj);
+  res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
+  res.send(data);
 }
 
 export function createStorageController(cfg) {
@@ -297,18 +375,8 @@ export function createStorageController(cfg) {
         return;
       }
 
-      if (isEtagMatch(req.headers['if-none-match'], obj.sha256)) {
-        setObjectMetadataHeaders(res, obj);
-        res.status(304).end();
-        return;
-      }
-
       try {
-        const data = await reassembleObject(cfg, obj);
-        const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
-        setObjectMetadataHeaders(res, obj);
-        res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
-        res.send(data);
+        await serveObjectDownload(cfg, req, res, obj);
       } catch (err) {
         res.status(502).json({ success: false, message: err?.message || 'Download failed' });
       }
@@ -324,18 +392,8 @@ export function createStorageController(cfg) {
         res.status(403).json({ success: false, message: 'Object is private; authentication required' });
         return;
       }
-      if (isEtagMatch(req.headers['if-none-match'], obj.sha256)) {
-        setObjectMetadataHeaders(res, obj);
-        res.status(304).end();
-        return;
-      }
-
       try {
-        const data = await reassembleObject(cfg, obj);
-        const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
-        setObjectMetadataHeaders(res, obj);
-        res.setHeader('Content-Disposition', `${disposition}; filename="${obj.key}"`);
-        res.send(data);
+        await serveObjectDownload(cfg, req, res, obj);
       } catch (err) {
         res.status(502).json({ success: false, message: err?.message || 'Download failed' });
       }
