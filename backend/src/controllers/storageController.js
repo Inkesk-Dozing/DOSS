@@ -928,6 +928,29 @@ export function createStorageController(cfg) {
       });
     },
 
+    async getChunkedUploadStatus(req, res) {
+      const session = await store.getUploadSession(String(req.params.uploadId));
+      if (!session) {
+        res.status(404).json({ success: false, message: 'Upload session not found' });
+        return;
+      }
+      if (session.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      const uploadedIndices = (session.parts || []).map((p) => p.chunk_index).sort((a, b) => a - b);
+      res.json({
+        success: true,
+        message: 'Upload session retrieved',
+        data: {
+          upload_id: session.id,
+          key: session.key,
+          total_chunks: session.total_chunks,
+          uploaded_chunks: uploadedIndices,
+        },
+      });
+    },
+
     async abortChunkedUpload(req, res) {
       const session = await store.getUploadSession(String(req.params.uploadId));
       if (!session) {
