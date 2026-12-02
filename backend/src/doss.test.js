@@ -588,4 +588,59 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(missingRes.status).toBe(404);
   });
+  it('exposes /api/metrics, security headers, X-Request-Id, verbose health, copy, and metadata', async () => {
+    const healthRes = await request(app).get('/api/health?verbose=1');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers['x-request-id']).toBeTruthy();
+    expect(healthRes.headers['x-content-type-options']).toBe('nosniff');
+    expect(healthRes.headers['x-frame-options']).toBe('DENY');
+    expect(typeof healthRes.body.uptime_seconds).toBe('number');
+
+    const metricsRes = await request(app).get('/api/metrics');
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.text).toContain('doss_http_requests_total');
+
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'meta@doss.io',
+      full_name: 'Meta User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'meta-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    const patchBucket = await request(app)
+      .patch(`/api/buckets/${bucketId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ visibility: 'public' });
+    expect(patchBucket.status).toBe(200);
+    expect(patchBucket.body.data.visibility).toBe('public');
+
+    const up = await request(app)
+      .post(`/api/buckets/${bucketId}/objects`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', Buffer.from('meta-bytes'), 'meta.txt');
+    const objId = up.body.data.id;
+
+    const metaPatch = await request(app)
+      .patch(`/api/objects/${objId}/metadata`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ metadata: { env: 'prod' } });
+    expect(metaPatch.status).toBe(200);
+
+    const headRes = await request(app)
+      .head(`/api/objects/${objId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(headRes.headers['x-doss-meta-env']).toBe('prod');
+
+    const copyRes = await request(app)
+      .post(`/api/objects/${objId}/copy`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ target_key: 'meta-copy.txt' });
+    expect(copyRes.status).toBe(201);
+    expect(copyRes.body.data.key).toBe('meta-copy.txt');
+  });
 });
