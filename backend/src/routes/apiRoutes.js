@@ -10,6 +10,11 @@ const upload = multer({ storage: multer.memoryStorage() });
 
 export function buildApiRouter(deps) {
   const router = Router();
+  let totalHttpRequests = 0;
+  router.use((_req, _res, next) => {
+    totalHttpRequests += 1;
+    next();
+  });
   const authLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const auth = authenticate(deps.jwtSecret);
 
@@ -26,6 +31,23 @@ export function buildApiRouter(deps) {
   // Health & Public
   router.get('/health', (_req, res) => {
     res.json({ success: true, service: 'DOSS-express-control-plane', status: 'ok' });
+  });
+  router.get('/metrics', async (_req, res) => {
+    const nodes = await deps.store.listNodes();
+    const healthy = nodes.filter((n) => n.status === 'HEALTHY').length;
+    const lines = [
+      '# HELP doss_http_requests_total Total API requests handled',
+      '# TYPE doss_http_requests_total counter',
+      `doss_http_requests_total ${totalHttpRequests}`,
+      '# HELP doss_storage_nodes_total Total registered storage nodes',
+      '# TYPE doss_storage_nodes_total gauge',
+      `doss_storage_nodes_total ${nodes.length}`,
+      '# HELP doss_storage_nodes_healthy Healthy storage nodes',
+      '# TYPE doss_storage_nodes_healthy gauge',
+      `doss_storage_nodes_healthy ${healthy}`,
+    ];
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    res.send(lines.join('\n') + '\n');
   });
   router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
   router.head('/public/objects/:objectId', storageCtrl.headPublicObject);
