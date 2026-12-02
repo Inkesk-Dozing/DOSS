@@ -234,4 +234,48 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
     expect(dlRes.status).toBe(200);
     expect(Buffer.compare(dlRes.body, full)).toBe(0);
   });
+
+  it('supports HEAD metadata probe on private and public objects', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 'headprobe@doss.io',
+      full_name: 'Head Probe',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+
+    const bRes = await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'head-bucket', visibility: 'private' });
+    const bucketId = bRes.body.data.id;
+
+    const payload = Buffer.from('hello metadata probe');
+    const upRes = await request(app)
+      .post(`/api/buckets/${bucketId}/objects`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', payload, 'probe.txt');
+    expect(upRes.status).toBe(201);
+    const objId = upRes.body.data.id;
+
+    const headPrivate = await request(app)
+      .head(`/api/objects/${objId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(headPrivate.status).toBe(200);
+    expect(headPrivate.headers['content-length']).toBe(String(payload.length));
+    expect(headPrivate.headers['etag']).toBe(`"${upRes.body.data.sha256}"`);
+    expect(headPrivate.headers['x-doss-sha256']).toBe(upRes.body.data.sha256);
+    expect(headPrivate.headers['accept-ranges']).toBe('bytes');
+
+    const headPubDenied = await request(app).head(`/api/public/objects/${objId}`);
+    expect(headPubDenied.status).toBe(403);
+
+    await request(app)
+      .patch(`/api/objects/${objId}/visibility`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ is_public: true });
+
+    const headPubOk = await request(app).head(`/api/public/objects/${objId}`);
+    expect(headPubOk.status).toBe(200);
+    expect(headPubOk.headers['content-length']).toBe(String(payload.length));
+  });
 });

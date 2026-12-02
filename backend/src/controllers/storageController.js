@@ -3,6 +3,21 @@ import { v4 as uuidv4 } from 'uuid';
 import { clusterEvents } from '../events/clusterEvents.js';
 import { selectNodesForChunk, sha256Hex, splitIntoChunks } from '../services/chunker.js';
 
+function setObjectMetadataHeaders(res, obj) {
+  res.setHeader('Content-Type', obj.content_type || 'application/octet-stream');
+  res.setHeader('Content-Length', String(obj.size_bytes));
+  res.setHeader('ETag', `"${obj.sha256}"`);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('X-DOSS-SHA256', obj.sha256);
+  res.setHeader('X-DOSS-Chunk-Count', String(obj.chunk_count));
+  if (obj.created_at) {
+    const dt = new Date(obj.created_at);
+    if (!Number.isNaN(dt.getTime())) {
+      res.setHeader('Last-Modified', dt.toUTCString());
+    }
+  }
+}
+
 async function reassembleObject(cfg, obj) {
   const chunks = await cfg.store.getChunksForObject(obj.id);
   const parts = [];
@@ -233,6 +248,34 @@ export function createStorageController(cfg) {
         message: 'Object uploaded and replicated',
         data: obj,
       });
+    },
+
+    async headObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).end();
+        return;
+      }
+      if (!obj.is_public && obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).end();
+        return;
+      }
+      setObjectMetadataHeaders(res, obj);
+      res.status(200).end();
+    },
+
+    async headPublicObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).end();
+        return;
+      }
+      if (!obj.is_public) {
+        res.status(403).end();
+        return;
+      }
+      setObjectMetadataHeaders(res, obj);
+      res.status(200).end();
     },
 
     async downloadObject(req, res) {
