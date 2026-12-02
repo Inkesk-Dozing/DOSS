@@ -61,6 +61,7 @@ export function buildApiRouter(deps) {
   router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
   router.patch('/objects/:objectId/metadata', auth, storageCtrl.updateObjectMetadata);
   router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);
+  router.post('/objects/:objectId/copy', auth, storageCtrl.copyObject);
   router.delete('/objects/:objectId', auth, storageCtrl.deleteObject);
 
   // Admin & Cluster Health (RBAC: admin)

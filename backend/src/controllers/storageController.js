@@ -708,6 +708,68 @@ export function createStorageController(cfg) {
       });
     },
 
+    async copyObject(req, res) {
+      const src = await store.getObject(String(req.params.objectId));
+      if (!src) {
+        res.status(404).json({ success: false, message: 'Source object not found' });
+        return;
+      }
+      if (!src.is_public && src.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+      const targetBucketId = String(req.body?.target_bucket_id || src.bucket_id);
+      const targetBucket = await store.getBucket(targetBucketId);
+      if (!targetBucket) {
+        res.status(404).json({ success: false, message: 'Target bucket not found' });
+        return;
+      }
+      if (targetBucket.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized for target bucket' });
+        return;
+      }
+      const targetKey = String(req.body?.target_key || `${src.key}.copy`).trim();
+      const data = await reassembleObject(cfg, src);
+      let nodes = await store.listNodes();
+      if (nodes.length === 0) nodes = await nodePool.sweepHeartbeats(store);
+      const healthyNodes = nodes.filter((n) => n.status === 'HEALTHY').map((n) => n.node_id);
+      if (healthyNodes.length === 0) {
+        res.status(503).json({ success: false, message: 'No healthy storage nodes available' });
+        return;
+      }
+      const objectId = uuidv4();
+      const rawChunks = splitIntoChunks(data, cfg.chunkSizeBytes);
+      const rf = Math.max(1, Math.min(cfg.replicationFactor, healthyNodes.length));
+      const chunkMetas = [];
+      for (const chunk of rawChunks) {
+        const chunkId = `${objectId}-c${chunk.index}`;
+        const targets = selectNodesForChunk(healthyNodes, chunk.index, rf);
+        const storedNodes = [];
+        for (const nodeId of targets) {
+          try {
+            await nodePool.putChunk(nodeId, chunkId, chunk.data, chunk.sha256);
+            storedNodes.push(nodeId);
+          } catch {}
+        }
+        chunkMetas.push({ id: chunkId, chunk_index: chunk.index, size_bytes: chunk.data.length, sha256: chunk.sha256, node_ids: storedNodes });
+      }
+      const copyObj = {
+        id: objectId,
+        bucket_id: targetBucket.id,
+        owner_id: req.user.id,
+        key: targetKey,
+        content_type: src.content_type,
+        size_bytes: src.size_bytes,
+        sha256: src.sha256,
+        chunk_count: chunkMetas.length,
+        replication_factor: rf,
+        is_public: targetBucket.visibility === 'public',
+        created_at: new Date().toISOString(),
+      };
+      await store.createObject(copyObj, chunkMetas.map((c) => ({ ...c, object_id: objectId })));
+      res.status(201).json({ success: true, message: 'Object copied', data: copyObj });
+    },
+
     async deleteObject(req, res) {
       const obj = await store.getObject(String(req.params.objectId));
       if (!obj) {
