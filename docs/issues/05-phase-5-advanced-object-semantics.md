@@ -1,6 +1,6 @@
 # Phase 5: Advanced Object Semantics & S3-Compatible Features
 
-**Milestone:** M5: Object Semantics | **Issues:** `#081 – #100` | **Cost:** `$0` (100% Free OSS) | **Status:** Planned
+**Milestone:** M5: Object Semantics | **Issues:** `#081 – #100` | **Cost:** `$0` (100% Free OSS) | **Status:** In Progress (Core Semantics Implemented)
 
 ---
 
