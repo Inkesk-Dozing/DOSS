@@ -25,6 +25,7 @@ export function buildApiRouter(deps) {
     res.json({ success: true, service: 'DOSS-express-control-plane', status: 'ok' });
   });
   router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
+  router.head('/public/objects/:objectId', storageCtrl.headPublicObject);
 
   // Auth (Access + Refresh Tokens)
   router.post('/auth/register', authCtrl.register);
@@ -50,6 +51,7 @@ export function buildApiRouter(deps) {
     storageCtrl.uploadChunkPart
   );
   router.post('/uploads/:uploadId/complete', auth, storageCtrl.completeChunkedUpload);
+  router.head('/objects/:objectId', auth, storageCtrl.headObject);
   router.get('/objects/:objectId/download', auth, storageCtrl.downloadObject);
   router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
   router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);
