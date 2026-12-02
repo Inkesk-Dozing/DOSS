@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { selectNodesForChunk, sha256Hex, splitIntoChunks } from './services/chunker.js';
+import { sanitizeObjectKey } from './services/keySanitizer.js';
 import { NodePool } from './services/nodePool.js';
 import { createGrpcStorageServer, LocalStorageNodeHandler } from './storageNode.js';
 import { InMemoryMetadataStore } from './store/index.js';
@@ -30,6 +31,11 @@ describe('Chunker & Replication Placement', () => {
     expect(selectNodesForChunk(nodes, 0, 2)).toEqual(['node-1', 'node-2']);
     expect(selectNodesForChunk(nodes, 1, 2)).toEqual(['node-2', 'node-3']);
     expect(selectNodesForChunk(nodes, 2, 2)).toEqual(['node-3', 'node-1']);
+  });
+
+  it('sanitizes traversal segments and control chars from object keys', () => {
+    expect(sanitizeObjectKey('../etc/passwd')).toBe('etc/passwd');
+    expect(sanitizeObjectKey('logs\\2026/./app.log\x00')).toBe('logs/2026/app.log');
   });
 });
 
