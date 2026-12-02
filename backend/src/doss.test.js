@@ -504,4 +504,47 @@ describe('gRPC StorageNode + Express Control Plane E2E', () => {
       .send(Buffer.from('bad'));
     expect(badSig.status).toBe(403);
   });
+  it('supports S3-compatible REST adapter (/s3/:bucket/:key)', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      email: 's3user@doss.io',
+      full_name: 'S3 User',
+      password: 'password123',
+    });
+    const token = reg.body.data.token;
+    await request(app)
+      .post('/api/buckets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 's3-bucket', visibility: 'private' });
+
+    const putRes = await request(app)
+      .put('/s3/s3-bucket/docs/hello.txt')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Content-Type', 'text/plain')
+      .send(Buffer.from('hello s3'));
+    expect(putRes.status).toBe(200);
+    expect(putRes.headers['etag']).toBeTruthy();
+
+    const headRes = await request(app)
+      .head('/s3/s3-bucket/docs/hello.txt')
+      .set('Authorization', `Bearer ${token}`);
+    expect(headRes.status).toBe(200);
+    expect(headRes.headers['content-length']).toBe('8');
+
+    const listRes = await request(app)
+      .get('/s3/s3-bucket?prefix=docs/')
+      .set('Authorization', `Bearer ${token}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.text).toContain('<Key>docs/hello.txt</Key>');
+
+    const getRes = await request(app)
+      .get('/s3/s3-bucket/docs/hello.txt')
+      .set('Authorization', `Bearer ${token}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.text).toBe('hello s3');
+
+    const delRes = await request(app)
+      .delete('/s3/s3-bucket/docs/hello.txt')
+      .set('Authorization', `Bearer ${token}`);
+    expect(delRes.status).toBe(204);
+  });
 });
