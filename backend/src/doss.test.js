@@ -5,7 +5,7 @@ import * as grpc from '@grpc/grpc-js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { selectNodesForChunk, sha256Hex, splitIntoChunks } from './services/chunker.js';
+import { computeCompositeSha256, selectNodesForChunk, sha256Hex, splitIntoChunks } from './services/chunker.js';
 import { sanitizeObjectKey } from './services/keySanitizer.js';
 import { NodePool } from './services/nodePool.js';
 import { createGrpcStorageServer, LocalStorageNodeHandler } from './storageNode.js';
@@ -36,6 +36,13 @@ describe('Chunker & Replication Placement', () => {
   it('sanitizes traversal segments and control chars from object keys', () => {
     expect(sanitizeObjectKey('../etc/passwd')).toBe('etc/passwd');
     expect(sanitizeObjectKey('logs\\2026/./app.log\x00')).toBe('logs/2026/app.log');
+  });
+
+  it('computes deterministic composite SHA-256 from ordered chunk digests', () => {
+    const d1 = computeCompositeSha256([{ sha256: 'aaa' }, { sha256: 'bbb' }]);
+    const d2 = computeCompositeSha256([{ sha256: 'aaa' }, { sha256: 'bbb' }]);
+    expect(d1).toBe(d2);
+    expect(d1).toHaveLength(64);
   });
 });
 

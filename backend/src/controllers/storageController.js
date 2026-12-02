@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { clusterEvents } from '../events/clusterEvents.js';
-import { selectNodesForChunk, sha256Hex, splitIntoChunks } from '../services/chunker.js';
+import { computeCompositeSha256, selectNodesForChunk, sha256Hex, splitIntoChunks } from '../services/chunker.js';
 
 function setObjectMetadataHeaders(res, obj) {
   res.setHeader('Content-Type', obj.content_type || 'application/octet-stream');
@@ -990,13 +990,8 @@ export function createStorageController(cfg) {
         return;
       }
 
-      // Compute composite object SHA-256 from ordered chunk digests (fast O(chunks) finalize)
-      const hasher = crypto.createHash('sha256');
-      let totalBytes = 0;
-      for (const p of sortedParts) {
-        hasher.update(p.sha256);
-        totalBytes += p.size_bytes;
-      }
+      const totalBytes = sortedParts.reduce((acc, p) => acc + p.size_bytes, 0);
+      const compositeSha = computeCompositeSha256(sortedParts);
 
       const rf = Math.max(1, sortedParts[0]?.node_ids.length || 1);
       const obj = {
@@ -1006,7 +1001,7 @@ export function createStorageController(cfg) {
         key: session.key,
         content_type: session.content_type,
         size_bytes: totalBytes,
-        sha256: hasher.digest('hex'),
+        sha256: compositeSha,
         chunk_count: sortedParts.length,
         replication_factor: rf,
         is_public: session.is_public,

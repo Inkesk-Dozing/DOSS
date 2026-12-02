@@ -42,3 +42,11 @@ export function selectNodesForChunk(healthyNodeIds, chunkIndex, replicationFacto
   }
   return selected;
 }
+
+export function computeCompositeSha256(parts) {
+  const hasher = crypto.createHash('sha256');
+  for (const p of parts) {
+    hasher.update(p.sha256);
+  }
+  return hasher.digest('hex');
+}
