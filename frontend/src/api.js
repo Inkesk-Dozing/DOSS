@@ -59,6 +59,18 @@ async function request(path, token, init) {
       request(`/api/buckets/${bucketId}`, token, { method: 'DELETE' }),
     listObjects: (token, bucketId) =>
       request(`/api/buckets/${bucketId}/objects`, token),
+    listBucketObjectsWithPrefix: (token, bucketId, prefix = '', limit = 50, cursor = '') => {
+      const qs = new URLSearchParams();
+      if (prefix) qs.set('prefix', prefix);
+      if (limit) qs.set('limit', String(limit));
+      if (cursor) qs.set('cursor', cursor);
+      return request(`/api/buckets/${bucketId}/objects?${qs.toString()}`, token);
+    },
+    createPresignedDownloadUrl: (token, objectId, expires_in = 300) =>
+      request(`/api/objects/${objectId}/presign`, token, {
+        method: 'POST',
+        body: JSON.stringify({ expires_in }),
+      }),
         uploadObject: async (token, bucketId, file, isPublic, onProgress) => {
           const CHUNK_SIZE = 1.5 * 1024 * 1024; // 1.5 MiB chunks (safe for Vercel 4.5MB limit)
           if (file.size <= 2.5 * 1024 * 1024) {
