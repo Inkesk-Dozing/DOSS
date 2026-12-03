@@ -41,7 +41,8 @@ flowchart LR
 | **Phase 3** | M3: Web Console | React Object Drive, Live `Socket.IO` Telemetry, Integrity Modal, Usage Dashboard, Node Health & Admin Console | React 18 (JSX), Vite, Tailwind v4, `socket.io-client` | `#041 – #060` (20) | Implemented |
 | **Phase 4** | M4: Containerization & Delivery | Multi-Stage Dockerfiles, 6-Service Compose (`mongo:7`), Vitest/Supertest E2E, API & Architecture Docs | Docker, Nginx, Vitest, Supertest | `#061 – #080` (20) | Implemented |
 | **Phase 5** | M5: Object Semantics | Resumable Multipart Uploads, HTTP Range (`206`), Versioning, Retention, Presigned URLs, S3 Adapter | Express, Mongoose, HMAC-SHA256 | `#081 – #100` (20) | Implemented |
-| **Refinement** | M5b: Console & Docs Polish | Frontend Modularization, Mixed Dark/Light UI, Chunk Pipeline Visualizer, Visual Architecture Docs | React 18, Tailwind v4, Mermaid | `#249 – #254` (5) | Implemented |
+| **Refinement** | M5b: Console & Docs Polish | Frontend Modularization, Mixed Dark/Light UI, Chunk Pipeline Visualizer, Visual Architecture Docs | React 18, Tailwind v4, Mermaid | `#249 – #252` (4) | Implemented |
+| **Refinement** | M5b: Console & Docs Polish | Frontend Modularization, Mixed Dark/Light UI, Chunk Pipeline Visualizer, Visual Architecture Docs | React 18, Tailwind v4, Mermaid | `#249 – #256` (6) | Implemented |
 | **Phase 6** | M6: Rust Data Plane | Cargo Workspace, `tonic-build`, Rust `LocalStorageNode`, Zero-Copy Streaming, Rolling Swap | Rust, Tokio, Tonic, Prost, `protoc-bin-vendored` | `#101 – #120` (20) | Planned |
 | **Phase 7** | M7: Rust Control Plane | Axum Router, SQLx PostgreSQL Migration, Argon2id Auth, HTTP/2 Channel Pool, Parity Suite, Cutover | Rust, Axum, SQLx, Argon2, Tower-HTTP | `#121 – #140` (20) | Planned |
 | **Phase 8** | M8: Erasure & Self-Heal | Consistent Hashing Ring, Reed-Solomon (`k=4,m=2`), Bit-Rot Scrubber, Node Drain/Rebalance | Rust, `reed-solomon-erasure`, Tokio | `#141 – #160` (20) | Planned |
@@ -57,7 +58,8 @@ flowchart LR
 3. [03-phase-3-frontend-console-observability.md](./03-phase-3-frontend-console-observability.md) (`#041 – #060`)
 4. [04-phase-4-docker-testing-delivery.md](./04-phase-4-docker-testing-delivery.md) (`#061 – #080`)
 5. [05-phase-5-advanced-object-semantics.md](./05-phase-5-advanced-object-semantics.md) (`#081 – #100`)
-5b. [05b-phase-5-refinement.md](./05b-phase-5-refinement.md) (`#249 – #254`)
+5b. [05b-phase-5-refinement.md](./05b-phase-5-refinement.md) (`#249 – #252`)
+5b. [05b-phase-5-refinement.md](./05b-phase-5-refinement.md) (`#249 – #256`)
 6. [06-phase-6-rust-migration-data-plane.md](./06-phase-6-rust-migration-data-plane.md) (`#101 – #120`)
 7. [07-phase-7-rust-migration-control-plane.md](./07-phase-7-rust-migration-control-plane.md) (`#121 – #140`)
 8. [08-phase-8-erasure-coding-self-healing.md](./08-phase-8-erasure-coding-self-healing.md) (`#141 – #160`)
