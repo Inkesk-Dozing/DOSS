@@ -113,7 +113,9 @@ export default function ObjectDrive({
               setDragActive(false);
               if (e.dataTransfer.files?.[0]) onUploadFile(e.dataTransfer.files[0]);
             }}
-                }`}
+            className={`doss-dropzone rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-zinc-900/50 ${
+              dragActive ? 'doss-dropzone-active' : ''
+            }`}
           >
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
