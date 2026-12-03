@@ -1,50 +1,146 @@
 # DOSS — Distributed Object Storage System
 
-**DOSS** is a distributed object storage platform built with **Node.js (ESM)**, **Express (MVC)**, **MongoDB + Mongoose**, **Socket.IO**, **gRPC**, **React**, and **Docker**.
+**DOSS** is a fault-tolerant, multi-tenant distributed object storage platform built with **Node.js (ESM)**, **Express (MVC)**, **MongoDB + Mongoose**, **Socket.IO**, **gRPC (`@grpc/grpc-js`)**, **React 18**, and **Docker**.
 
 ---
 
 ## A. Problem Statement
 
-Storing unstructured files on a single server disk creates a single point of failure (SPOF), exposes payloads to silent bit-rot corruption, and lacks multi-tenant quota enforcement or access control.
+Traditional single-server file storage introduces four critical reliability and governance bottlenecks:
 
-DOSS addresses this for **application developers**, **cloud tenants**, and **infrastructure administrators** by splitting files into content-hashed chunks, replicating them across independent gRPC storage nodes, enforcing RBAC and storage quotas, and continuously monitoring cluster health.
+1. **Single Point of Failure (SPOF):** Storing complete files on a single local disk means hardware or process failure immediately causes data unavailability or loss.
+2. **Silent Data Corruption (Bit-Rot):** Without content-addressed cryptographic hashing, silent disk corruption goes undetected until a file is read and fails.
+3. **Lack of Multi-Tenant Isolation & Quotas:** Unmanaged uploads allow one tenant to exhaust cluster capacity and lack fine-grained Role-Based Access Control (RBAC) or object-level ACLs.
+4. **Opaque Storage Operations:** Administrators have no real-time visibility into node heartbeats, replication health, or cluster audit events.
 
 ---
 
-## B. Solution & Technology Stack
+## B. Solution & Architecture
 
+**DOSS** solves these challenges by decoupling the **Control Plane** (metadata, auth, chunking, orchestration) from the **Data Plane** (independent gRPC storage nodes):
+
+- **Content-Addressed Chunking & Replication:** Uploaded files are split into deterministic chunks, hashed with **SHA-256**, and replicated across independent gRPC storage nodes (`node-1`, `node-2`, `node-3`).
+- **End-to-End Integrity Verification:** Any object can be verified on demand (`POST /api/objects/:objectId/verify`) by re-checking SHA-256 checksums across every replica.
+- **Multi-Tenant Security & Quotas:** Enforces `bcryptjs` password hashing, short-lived JWT access tokens + revocable refresh tokens, `user`/`admin` RBAC, public/private object ACLs, and per-tenant storage quotas.
+- **Real-Time Telemetry:** Node heartbeats and cluster audit events flow through a native Node.js `EventEmitter` bus and broadcast live to the React Web Console via **Socket.IO**.
+- **Object Semantics & S3 Compatibility:** Supports resumable chunked uploads, HTTP Range (`206 Partial Content`) streaming, presigned download URLs, prefix/cursor listing, and an S3-compatible REST adapter.
+
+### 1. High-Level System Architecture
+
+```mermaid
+flowchart TB
+    Client["React 18 Web Console\n(Object Drive, Pipeline Visualizer, Node Monitor)"]
+    CLI["CLI / S3 Client\n(curl, Postman, S3 Adapter)"]
+
+    subgraph ControlPlane["Control Plane — Express MVC + Socket.IO"]
+        Auth["JWT & RBAC Middleware\n(Access + Refresh Tokens)"]
+        Ctrl["Storage & Admin Controllers\n(Quotas, ACLs, Presigned URLs)"]
+        Chunker["SHA-256 Chunker &\nReplication Engine"]
+        Events["EventEmitter Bus -> Socket.IO\n(Live Health & Audit Stream)"]
+    end
+
+    Mongo[("MongoDB 7\nUsers, Buckets, Objects,\nChunk Metadata, Audit Logs")]
+
+    subgraph DataPlane["Data Plane — gRPC Storage Nodes (@grpc/grpc-js)"]
+        N1["gRPC Node 1\n:50051"]
+        N2["gRPC Node 2\n:50052"]
+        N3["gRPC Node 3\n:50053"]
+    end
+
+    Client <-->|"HTTP/REST + WebSockets"| Auth
+    CLI -->|"HTTP/REST"| Auth
+    Auth --> Ctrl
+    Ctrl --> Chunker
+    Ctrl <-->|"Mongoose ODM\n(Aggregations & Indexes)"| Mongo
+    Ctrl --> Events
+    Events -.->|"node:health / audit:new"| Client
+    Chunker -->|"PutChunk / GetChunk /\nVerifyChunk / Heartbeat"| N1
+    Chunker -->|"PutChunk / GetChunk /\nVerifyChunk / Heartbeat"| N2
+    Chunker -->|"PutChunk / GetChunk /\nVerifyChunk / Heartbeat"| N3
 ```
-+-------------------+  HTTP/REST + Socket.IO  +----------------------------------+
-|   React Console   | <---------------------> |   Control Plane (Express MVC)    |
-+-------------------+                         |   - JWT Access & Refresh Auth    |
-                                              |   - Chunker & SHA-256 Engine     |
-                                              |   - EventEmitter -> Socket.IO    |
-                                              +--------+-----------------+-------+
-                                                       |                 |
-                                          Mongoose ODM |                 | gRPC (@grpc/grpc-js)
-                                                       v                 v
-                                              +--------------+  +------------------------+
-                                              |   MongoDB 7  |  | gRPC Storage Nodes 1..3|
-                                              | (Aggregations|  | PutChunk / GetChunk    |
-                                              |  & Indexes)  |  | VerifyChunk / Heartbeat|
-                                              +--------------+  +------------------------+
+
+### 2. File Chunking, Hashing & Replication Pipeline
+
+```mermaid
+flowchart LR
+    File["Uploaded File\n(Multipart / Resumable)"] --> Split["Split into Fixed\nBinary Chunks"]
+    Split --> Hash["Compute SHA-256\nDigest per Chunk"]
+    Hash --> Meta["Persist Object & Chunk\nManifest in MongoDB"]
+    Hash --> R1["gRPC PutChunk\n-> node-1"]
+    Hash --> R2["gRPC PutChunk\n-> node-2"]
+    Hash --> R3["gRPC PutChunk\n-> node-3"]
 ```
+
+### 3. Upload, Verification & Failover Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Tenant
+    participant API as Express Control Plane
+    participant DB as MongoDB 7
+    participant N1 as gRPC Node 1
+    participant N2 as gRPC Node 2
+    participant WS as Socket.IO Bus
+
+    Tenant->>API: POST /api/buckets/:id/objects (JWT + File)
+    API->>DB: Verify JWT, Bucket Ownership & Quota
+    API->>API: Chunk payload & compute SHA-256 per chunk
+    par Replicate Chunks
+        API->>N1: gRPC PutChunk(chunk_id, bytes, sha256)
+        N1-->>API: ACK (stored)
+    and
+        API->>N2: gRPC PutChunk(chunk_id, bytes, sha256)
+        N2-->>API: ACK (stored)
+    end
+    API->>DB: Save Object + Chunk Replica Map
+    API->>WS: Emit audit:new -> broadcast to Console
+    API-->>Tenant: 201 Created (Object Manifest + SHA-256)
+
+    Note over Tenant,N2: Integrity Verification & Failover Read
+    Tenant->>API: POST /api/objects/:id/verify
+    API->>N1: gRPC VerifyChunk(chunk_id)
+    API->>N2: gRPC VerifyChunk(chunk_id)
+    API-->>Tenant: Healthy replica report per chunk
+```
+
+### 4. Authentication & RBAC Flow
+
+```mermaid
+flowchart TD
+    Req["Incoming API Request"] --> HasToken{"Bearer JWT\nPresent?"}
+    HasToken -- No --> PublicCheck{"Public Object\nor /health?"}
+    PublicCheck -- Yes --> AllowPublic["Serve Public Resource"]
+    PublicCheck -- No --> Reject401["401 Unauthorized"]
+    HasToken -- Yes --> VerifyJWT{"Valid HS256\nSignature?"}
+    VerifyJWT -- No --> Reject401
+    VerifyJWT -- Yes --> RoleCheck{"Route Requires\nAdmin Role?"}
+    RoleCheck -- Yes --> IsAdmin{"user.role === 'admin'?"}
+    IsAdmin -- No --> Reject403["403 Forbidden"]
+    IsAdmin -- Yes --> Allow["Execute Controller"]
+    RoleCheck -- No --> OwnerCheck{"Verify Resource\nOwnership / ACL"}
+    OwnerCheck -- Pass --> Allow
+    OwnerCheck -- Fail --> Reject403
+```
+
+---
+
+## C. Technology Stack
 
 | Layer | Technology | Role |
 |---|---|---|
-| **Runtime & CLI** | Node.js 22 (ESM), `node:crypto`, `node:events`, `process` | Async runtime, SHA-256 digests, `EventEmitter`, CLI (`src/cli.js`) |
+| **Runtime & CLI** | Node.js 22 (ESM), `node:crypto`, `node:events` | Async runtime, SHA-256 digests, `EventEmitter`, CLI (`src/cli.js`) |
 | **Control Plane** | Express, Multer 2, CORS | MVC (`models/`, `controllers/`, `routes/`, `middleware/`), error handling |
 | **Database** | MongoDB 7 + Mongoose ODM | Schema validation, compound indexes, Aggregation Pipelines |
 | **Auth & RBAC** | `bcryptjs`, `jsonwebtoken` | Access tokens (`1h`), revocable Refresh tokens (`7d`), `user`/`admin` RBAC |
 | **Real-Time** | `EventEmitter` + `Socket.IO` | Live node health and audit log broadcasts |
 | **Data Plane** | gRPC (`@grpc/grpc-js`, `proto/storage.proto`) | Binary chunk replication and heartbeat telemetry |
-| **Frontend** | React 18 (JSX), Vite, Tailwind CSS, `socket.io-client` | Object drive, usage dashboard, node health monitor, admin console |
-| **Deployment** | Docker Compose / Vercel (`vercel.json`, `api/index.js`) | 6-service container stack or single-origin Vercel serverless deploy |
+| **Frontend** | React 18 (JSX), Vite, Tailwind CSS v4, `socket.io-client` | Modular mixed dark/light console, chunk pipeline visualizer, admin explorer |
+| **Testing & Deploy** | Vitest, Supertest, Docker Compose, Vercel | 15 E2E tests, 6-service container stack, single-origin serverless deploy |
 
 ---
 
-## C. How to Run the Application
+## D. How to Run the Application
 
 ### Prerequisites
 - **Docker** & **Docker Compose v2+** (recommended), or **Node.js 20+** and **MongoDB 7** (optional: `STORE_MODE=memory` runs without MongoDB).
@@ -79,6 +175,11 @@ STORE_MODE=memory npm run dev:control
 npm run dev
 ```
 
+### 4. Run Automated E2E Tests
+```bash
+cd backend && npm test
+```
+
 ### Access URLs & Seeded Accounts
 - **Web Console:** `http://localhost:3000`
 - **API Health:** `http://localhost:8080/api/health`
@@ -87,19 +188,15 @@ npm run dev
 
 ---
 
-## D. Actors / User Roles
+## E. Actors & API Reference
 
 | Actor | Responsibilities & Permissions |
 |---|---|
-| **Public** | Register account, authenticate, check `/api/health`, download objects marked `is_public = true`. |
-| **User** | Create/delete owned buckets, upload/download objects, verify chunk SHA-256 integrity, toggle object ACLs, view usage dashboard and node status. |
-| **Admin** | All User permissions plus registering storage nodes, triggering heartbeat sweeps, managing user quotas, and viewing cluster audit logs. |
+| **Public** | Register account, authenticate, check `/api/health`, download objects marked `is_public = true` or via presigned URLs. |
+| **User** | Create/delete owned buckets, upload/download objects (including HTTP Range `206`), verify chunk SHA-256 integrity, toggle object ACLs, view usage dashboard and node status. |
+| **Admin** | All User permissions plus registering storage nodes, triggering heartbeat sweeps, managing user quotas, inspecting the tenant storage tree, and viewing cluster audit logs. |
 
----
-
-## E. Actor-Wise API Documentation
-
-### 1. Actor: Public
+### Public Endpoints
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
@@ -109,28 +206,7 @@ npm run dev
 | `POST` | `/api/auth/refresh` | Exchange refresh token for access token | None |
 | `GET` | `/api/public/objects/:objectId` | Download public object | None |
 
-**Example Request:** `POST /api/auth/register`
-```json
-{
-  "email": "alice@doss.io",
-  "full_name": "Alice Sharma",
-  "password": "StrongPassword123"
-}
-```
-**Example Response (`201 Created`):**
-```json
-{
-  "success": true,
-  "message": "User registered successfully",
-  "data": {
-    "token": "<jwt_access_token>",
-    "refresh_token": "<jwt_refresh_token>",
-    "user": { "id": "...", "email": "alice@doss.io", "role": "user", "quota_bytes": 1073741824 }
-  }
-}
-```
-
-### 2. Actor: User (`Authorization: Bearer <JWT>`)
+### User Endpoints (`Authorization: Bearer <JWT>`)
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
@@ -140,27 +216,15 @@ npm run dev
 | `GET` | `/api/buckets` | List owned buckets | User / Admin |
 | `POST` | `/api/buckets` | Create a bucket | User / Admin |
 | `DELETE` | `/api/buckets/:bucketId` | Delete bucket and purge chunks | Owner / Admin |
-| `GET` | `/api/buckets/:bucketId/objects` | List objects in bucket | Owner / Admin |
+| `GET` | `/api/buckets/:bucketId/objects` | List objects in bucket (supports `prefix`, `limit`, `cursor`) | Owner / Admin |
 | `POST` | `/api/buckets/:bucketId/objects` | Multipart upload, chunk & replicate | Owner / Admin |
-| `GET` | `/api/objects/:objectId/download` | Reassemble & download object | Owner / Admin / Public |
+| `GET` | `/api/objects/:objectId/download` | Reassemble & download object (supports `Range`) | Owner / Admin / Public |
+| `POST` | `/api/objects/:objectId/presign` | Generate HMAC-SHA256 presigned URL | Owner / Admin |
 | `POST` | `/api/objects/:objectId/verify` | Verify SHA-256 across all replicas | Owner / Admin |
 | `PATCH` | `/api/objects/:objectId/visibility` | Toggle `is_public` ACL | Owner / Admin |
 | `DELETE` | `/api/objects/:objectId` | Delete object & purge node chunks | Owner / Admin |
 
-**Example Request:** `POST /api/buckets`
-```json
-{ "name": "project-assets", "visibility": "private" }
-```
-**Example Response (`201 Created`):**
-```json
-{
-  "success": true,
-  "message": "Bucket created",
-  "data": { "id": "...", "name": "project-assets", "visibility": "private" }
-}
-```
-
-### 3. Actor: Admin (`role: "admin"`)
+### Admin Endpoints (`role: "admin"`)
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
@@ -169,44 +233,41 @@ npm run dev
 | `POST` | `/api/admin/nodes/health-check` | Trigger immediate heartbeat sweep | Admin |
 | `GET` | `/api/admin/users` | List all users & storage consumption | Admin |
 | `PATCH` | `/api/admin/users/:userId/quota` | Update user quota (`quota_bytes`) | Admin |
+| `GET` | `/api/admin/storage-tree` | Hierarchical tenant -> bucket -> object tree | Admin |
 | `GET` | `/api/admin/audit-logs` | View cluster-wide audit trail | Admin |
-
-**Example Request:** `PATCH /api/admin/users/{userId}/quota`
-```json
-{ "quota_bytes": 5368709120 }
-```
-**Example Response (`200 OK`):**
-```json
-{ "success": true, "message": "User quota updated" }
-```
 
 ---
 
-## Project Structure
+## F. Project Structure
 
-```
+```text
 DOSS/
-├── api/index.js                # Vercel serverless entrypoint
-├── proto/storage.proto         # gRPC StorageNode contract
+├── api/index.js                        # Vercel serverless entrypoint
+├── proto/storage.proto                 # gRPC StorageNode contract
 ├── backend/
 │   ├── Dockerfile
 │   ├── package.json
 │   └── src/
-│       ├── controllers/        # MVC request handlers
-│       ├── events/             # EventEmitter bus
-│       ├── middleware/         # JWT, RBAC, error handler
-│       ├── models/             # Mongoose schemas & indexes
-│       ├── routes/             # Express API router
-│       ├── services/           # Chunker, gRPC & in-process node pools
-│       ├── store/              # MongoDB & in-memory stores
-│       ├── cli.js              # Process CLI
-│       ├── server.js           # Express + Socket.IO server
-│       └── storageNode.js      # gRPC StorageNode server
+│       ├── controllers/                # MVC request handlers (auth, storage, admin)
+│       ├── events/                     # EventEmitter bus
+│       ├── middleware/                 # JWT, RBAC, rate-limit, error handler
+│       ├── models/                     # Mongoose schemas & indexes
+│       ├── routes/                     # Express API & S3-compatible routers
+│       ├── services/                   # Chunker, gRPC & in-process node pools
+│       ├── store/                      # MongoDB & in-memory stores
+│       ├── cli.js                      # Process CLI
+│       ├── server.js                   # Express + Socket.IO server
+│       ├── storageNode.js              # gRPC StorageNode server
+│       └── doss.test.js                # 15-test Vitest + Supertest E2E suite
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
-│   └── src/                    # React 18 JSX console
-├── docs/issues/                # Engineering roadmap
+│   └── src/
+│       ├── components/                 # Modular UI (AuthScreen, ObjectDrive, ClusterMonitor, AdminConsole, etc.)
+│       ├── api.js                      # Control Plane HTTP & chunked upload client
+│       ├── App.jsx                     # Root state & Socket.IO orchestrator
+│       └── index.css                   # Mixed dark/light theme & animations
+├── docs/issues/                        # Engineering roadmap (Phases 1–10 + Refinement)
 ├── docker-compose.yml
 ├── vercel.json
 ├── CONTRIBUTING.md
