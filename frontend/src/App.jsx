@@ -273,6 +273,14 @@ export default function App() {
         theme={theme}
         toggleTheme={toggleTheme}
         isAuthenticated={Boolean(token && user)}
+        onLogin={() => {
+          setAuthMode('login');
+          setView('console');
+        }}
+        onSignup={() => {
+          setAuthMode('register');
+          setView('console');
+        }}
         onOpenConsole={() => setView('console')}
       />
     );
