@@ -21,7 +21,9 @@ body {
   background-size: 100% 100%, 40px 40px, 40px 40px;
 }
 
-code, pre, .font-mono {
+code,
+pre,
+.font-mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -38,12 +40,12 @@ code, pre, .font-mono {
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 12px 28px rgba(15, 23, 42, 0.04);
 }
 
-/* Dark telemetry / command panel */
+/* Subtle tinted highlight panel (pipeline, telemetry headers) */
 .doss-dark-panel {
-  background: linear-gradient(160deg, #0f172a 0%, #111827 60%, #1e1b4b 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22);
-  color: #f8fafc;
+  background: linear-gradient(135deg, rgba(238, 242, 255, 0.75) 0%, #ffffff 55%, rgba(236, 253, 245, 0.7) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.18);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(79, 70, 229, 0.05);
+  color: #0f172a;
 }
 
 .doss-dropzone {
@@ -64,6 +66,7 @@ code, pre, .font-mono {
     opacity: 0;
     transform: translateY(8px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -75,10 +78,13 @@ code, pre, .font-mono {
 }
 
 @keyframes flowPulse {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 0.35;
     transform: translateX(0);
   }
+
   50% {
     opacity: 1;
     transform: translateX(4px);

@@ -163,7 +163,7 @@ export default function App() {
   }
 
   function logout() {
-    if (token) api.logout(token, refreshToken).catch(() => {});
+    if (token) api.logout(token, refreshToken).catch(() => { });
     localStorage.removeItem('doss_token');
     localStorage.removeItem('doss_refresh');
     setToken(null);
