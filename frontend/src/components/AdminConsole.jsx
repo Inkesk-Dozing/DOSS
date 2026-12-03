@@ -248,19 +248,19 @@ export default function AdminConsole({
         </div>
       </div>
 
-      {/* Dark terminal-style Audit Trail */}
-      <div className="doss-dark-panel rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-white mb-3">Live Cluster Audit Trail</h3>
+      {/* Live Audit Trail */}
+      <div className="doss-card rounded-2xl p-5">
+        <h3 className="text-sm font-semibold text-slate-900 mb-3">Live Cluster Audit Trail</h3>
         <div className="space-y-1.5 max-h-64 overflow-y-auto text-xs">
           {auditLogs.map((l) => (
             <div
               key={l.id}
-              className="flex justify-between gap-4 p-2.5 rounded-xl bg-white/[0.04] border border-white/10"
+              className="flex justify-between gap-4 p-2.5 rounded-xl bg-slate-50 border border-slate-200"
             >
               <div>
-                <span className="font-mono font-semibold text-indigo-300">{l.action}</span>{' '}
-                <span className="text-slate-400">by {l.actor_email}</span> —{' '}
-                <span className="text-slate-200">{l.details}</span>
+                <span className="font-mono font-semibold text-indigo-700">{l.action}</span>{' '}
+                <span className="text-slate-500">by {l.actor_email}</span> —{' '}
+                <span className="text-slate-700">{l.details}</span>
               </div>
               <span className="text-slate-400 font-mono shrink-0">
                 {new Date(l.created_at).toLocaleTimeString()}

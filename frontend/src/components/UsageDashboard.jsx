@@ -27,14 +27,14 @@ export default function UsageDashboard({ usage }) {
         ))}
       </div>
 
-      <div className="doss-dark-panel rounded-2xl p-5">
+      <div className="doss-card rounded-2xl p-5">
         <div className="flex justify-between text-xs mb-2.5">
-          <span className="text-slate-200 font-medium">Tenant Quota Utilization</span>
-          <span className="font-mono text-emerald-400 font-semibold">{usage.utilization_percent}%</span>
+          <span className="text-slate-700 font-semibold">Tenant Quota Utilization</span>
+          <span className="font-mono text-indigo-600 font-semibold">{usage.utilization_percent}%</span>
         </div>
-        <div className="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+        <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
           <div
-            className="h-full bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 rounded-full transition-all duration-700 ease-out"
+            className="h-full bg-gradient-to-r from-indigo-600 via-sky-500 to-emerald-500 rounded-full transition-all duration-700 ease-out"
             style={{ width: `${Math.min(100, usage.utilization_percent)}%` }}
           />
         </div>

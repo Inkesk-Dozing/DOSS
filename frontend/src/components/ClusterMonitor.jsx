@@ -8,13 +8,13 @@ import { formatBytes } from '../api.js';
 export default function ClusterMonitor({ nodes, isAdmin, onRunHealthCheck }) {
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="doss-dark-panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="doss-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold flex items-center gap-2 text-white">
-            <Activity className="w-4 h-4 text-emerald-400 animate-pulse" />
+          <h2 className="text-base font-semibold flex items-center gap-2 text-slate-900">
+            <Activity className="w-4 h-4 text-emerald-600 animate-pulse" />
             Storage Node Health Monitor
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Real-time heartbeat telemetry across distributed gRPC storage nodes
           </p>
         </div>
