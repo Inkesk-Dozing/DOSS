@@ -1,114 +1,125 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --doss-canvas: #f1f5f9;
+  --doss-canvas: #f8fafc;
   --doss-surface: #ffffff;
-  --doss-dark: #0f172a;
-  --doss-dark-elevated: #1e293b;
   --doss-border: #e2e8f0;
-  --doss-accent: #4f46e5;
-  --doss-emerald: #10b981;
+  --doss-text: #0f172a;
+}
+
+.dark {
+  --doss-canvas: #09090b;
+  --doss-surface: #111318;
+  --doss-border: #1e293b;
+  --doss-text: #f8fafc;
 }
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--doss-canvas);
-  color: #0f172a;
-  background-image:
-    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(79, 70, 229, 0.08), transparent),
-    linear-gradient(to right, rgba(15, 23, 42, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 40px 40px, 40px 40px;
+  color: var(--doss-text);
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
-code,
-pre,
-.font-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-}
 
-/* Light workspace card */
-.doss-card {
-  background: #ffffff;
-  border: 1px solid var(--doss-border);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.03);
-  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
-}
-
-.doss-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 12px 28px rgba(15, 23, 42, 0.04);
-}
-
-/* Subtle tinted highlight panel (pipeline, telemetry headers) */
-.doss-dark-panel {
-  background: linear-gradient(135deg, rgba(238, 242, 255, 0.75) 0%, #ffffff 55%, rgba(236, 253, 245, 0.7) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.18);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(79, 70, 229, 0.05);
-  color: #0f172a;
-}
-
-.doss-dropzone {
-  border: 1.5px dashed rgba(79, 70, 229, 0.35);
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.03), rgba(16, 185, 129, 0.03));
-  transition: all 200ms ease;
-}
-
-.doss-dropzone-active,
-.doss-dropzone:hover {
-  border-color: #4f46e5;
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.07), rgba(16, 185, 129, 0.06));
-  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.08);
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-fade-in {
-  animation: fadeInUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes flowPulse {
-
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translateX(0);
+  .doss-card {
+    background: var(--doss-surface);
+    border: 1px solid var(--doss-border);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 200ms ease;
   }
 
-  50% {
-    opacity: 1;
-    transform: translateX(4px);
+  .doss-card:hover {
+    border-color: #cbd5e1;
   }
-}
 
-.animate-flow {
-  animation: flowPulse 1.3s ease-in-out infinite;
-}
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+    .dark .doss-card:hover {
+      border-color: #334155;
+    }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+    .doss-pipeline-card {
+      background: linear-gradient(135deg, rgba(239, 246, 255, 0.9) 0%, #ffffff 55%, rgba(236, 253, 245, 0.85) 100%);
+      border: 1px solid #dbeafe;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.16);
-  border-radius: 9999px;
-}
+    .dark .doss-pipeline-card {
+      background: linear-gradient(135deg, rgba(30, 58, 138, 0.22) 0%, #111318 55%, rgba(6, 78, 59, 0.18) 100%);
+      border: 1px solid #1e293b;
+    }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.3);
-}
+    .doss-dropzone {
+      border: 1.5px dashed rgba(37, 99, 235, 0.35);
+      background: rgba(37, 99, 235, 0.03);
+      transition: all 200ms ease;
+    }
+
+    .dark .doss-dropzone {
+      border-color: rgba(59, 130, 246, 0.35);
+      background: rgba(59, 130, 246, 0.05);
+    }
+
+    .doss-dropzone-active,
+    .doss-dropzone:hover {
+      border-color: #2563eb;
+      background: rgba(37, 99, 235, 0.06);
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.08);
+    }
+
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-fade-in {
+      animation: fadeInUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes flowPulse {
+        0%,
+        100% {
+          opacity: 0.4;
+          transform: translateX(0);
+        }
+        50% {
+          opacity: 1;
+          transform: translateX(4px);
+        }
+      }
+
+      .animate-flow {
+        animation: flowPulse 1.3s ease-in-out infinite;
+      }
+
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      ::-webkit-scrollbar-thumb {
+        background: rgba(100, 116, 139, 0.28);
+        border-radius: 9999px;
+      }
+
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(100, 116, 139, 0.45);
+      }
