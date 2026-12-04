@@ -128,7 +128,7 @@ flowchart TD
 ## C. Technology Stack
 
 | Layer | Technology | Role |
-|---|---|---|
+| --- | --- | --- |
 | **Runtime & CLI** | Node.js 22 (ESM), `node:crypto`, `node:events` | Async runtime, SHA-256 digests, `EventEmitter`, CLI (`src/cli.js`) |
 | **Control Plane** | Express, Multer 2, CORS | MVC (`models/`, `controllers/`, `routes/`, `middleware/`), error handling |
 | **Database** | MongoDB 7 + Mongoose ODM | Schema validation, compound indexes, Aggregation Pipelines |
@@ -143,9 +143,11 @@ flowchart TD
 ## D. How to Run the Application
 
 ### Prerequisites
+
 - **Docker** & **Docker Compose v2+** (recommended), or **Node.js 20+** and **MongoDB 7** (optional: `STORE_MODE=memory` runs without MongoDB).
 
 ### 1. Clone & Configure
+
 ```bash
 git clone https://github.com/Inkesk-Dozing/DOSS.git
 cd DOSS
@@ -153,11 +155,13 @@ cp .env.example .env
 ```
 
 ### 2. Run with Docker Compose
+
 ```bash
 docker compose up --build
 ```
 
 ### 3. Run Locally (Without Docker)
+
 ```bash
 # Install dependencies
 cd backend && npm install
@@ -176,11 +180,13 @@ npm run dev
 ```
 
 ### 4. Run Automated E2E Tests
+
 ```bash
 cd backend && npm test
 ```
 
 ### Access URLs & Seeded Accounts
+
 - **Web Console:** `http://localhost:3000`
 - **API Health:** `http://localhost:8080/api/health`
 - **Tenant User:** `user@doss.io` / `User@123`
@@ -191,7 +197,7 @@ cd backend && npm test
 ## E. Actors & API Reference
 
 | Actor | Responsibilities & Permissions |
-|---|---|
+| --- | --- |
 | **Public** | Register account, authenticate, check `/api/health`, download objects marked `is_public = true` or via presigned URLs. |
 | **User** | Create/delete owned buckets, upload/download objects (including HTTP Range `206`), verify chunk SHA-256 integrity, toggle object ACLs, view usage dashboard and node status. |
 | **Admin** | All User permissions plus registering storage nodes, triggering heartbeat sweeps, managing user quotas, inspecting the tenant storage tree, and viewing cluster audit logs. |
@@ -199,7 +205,7 @@ cd backend && npm test
 ### Public Endpoints
 
 | Method | Endpoint | Description | Auth |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `GET` | `/api/health` | Service liveness check | None |
 | `POST` | `/api/auth/register` | Register tenant & issue tokens | None |
 | `POST` | `/api/auth/login` | Login & issue access + refresh tokens | None |
@@ -209,7 +215,7 @@ cd backend && npm test
 ### User Endpoints (`Authorization: Bearer <JWT>`)
 
 | Method | Endpoint | Description | Auth |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `POST` | `/api/auth/logout` | Revoke refresh token | User / Admin |
 | `GET` | `/api/users/me` | Retrieve profile and used storage | User / Admin |
 | `GET` | `/api/dashboard/usage` | Usage metrics & per-bucket breakdown | User / Admin |
@@ -227,7 +233,7 @@ cd backend && npm test
 ### Admin Endpoints (`role: "admin"`)
 
 | Method | Endpoint | Description | Auth |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `GET` | `/api/admin/nodes` | List storage nodes & health metrics | User / Admin |
 | `POST` | `/api/admin/nodes` | Register a new gRPC storage node | Admin |
 | `POST` | `/api/admin/nodes/health-check` | Trigger immediate heartbeat sweep | Admin |
@@ -275,3 +281,30 @@ DOSS/
 ├── CODE_OF_CONDUCT.md
 └── LICENSE
 ```
+
+---
+
+## G. Demo Video & Screenshots
+
+### Walkthrough Video
+
+https://github.com/Inkesk-Dozing/DOSS/raw/main/DOSS-Presentation-Demo.mp4
+
+> If the inline player doesn't load in your browser, [download / watch DOSS-Presentation-Demo.mp4](DOSS-Presentation-Demo.mp4).
+
+### Console Screenshots
+
+#### 1. Overview Dashboard & Live Replication Pipeline
+![Overview Dashboard](docs/media/01-overview-dashboard.jpg)
+
+#### 2. Object Drive — Bucket & Uploaded Object (`Public ACL`, SHA-256)
+![Object Drive](docs/media/02-object-drive-upload.png)
+
+#### 3. On-Demand SHA-256 Integrity Verification
+![Integrity Verification](docs/media/03-integrity-verification.png)
+
+#### 4. Tenant Storage Usage & Per-Bucket Breakdown
+![Storage Usage](docs/media/04-storage-usage.png)
+
+#### 5. Distributed Storage Node Health Monitor
+![Node Health](docs/media/05-node-health.png)
