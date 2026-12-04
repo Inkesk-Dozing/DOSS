@@ -63,6 +63,7 @@ export function buildApiRouter(deps) {
     res.send(lines.join('\n') + '\n');
   });
   router.get('/public/objects/:objectId', storageCtrl.downloadPublicObject);
+  router.get('/public/objects/:objectId/view', storageCtrl.viewPublicObject);
   router.head('/public/objects/:objectId', storageCtrl.headPublicObject);
   router.get('/presigned/:objectId', storageCtrl.downloadPresignedObject);
   router.put('/presigned/upload', express.raw({ type: '*/*', limit: '20mb' }), storageCtrl.uploadPresignedObject);
@@ -101,6 +102,7 @@ export function buildApiRouter(deps) {
   router.post('/objects/:objectId/verify', auth, storageCtrl.verifyObject);
   router.patch('/objects/:objectId/metadata', auth, storageCtrl.updateObjectMetadata);
   router.patch('/objects/:objectId/visibility', auth, storageCtrl.updateObjectVisibility);
+  router.patch('/objects/:objectId/viewable', auth, storageCtrl.updateObjectViewable);
   router.post('/objects/:objectId/copy', auth, storageCtrl.copyObject);
   router.delete('/objects/:objectId', auth, storageCtrl.deleteObject);
 
