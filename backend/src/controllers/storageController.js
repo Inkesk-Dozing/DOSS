@@ -633,6 +633,24 @@ export function createStorageController(cfg) {
       }
     },
 
+    async viewPublicObject(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (!obj.is_viewable) {
+        res.status(403).json({ success: false, message: 'Selective viewing is disabled for this object' });
+        return;
+      }
+      try {
+        req.query.inline = '1';
+        await serveObjectDownload(cfg, req, res, obj);
+      } catch (err) {
+        res.status(502).json({ success: false, message: err?.message || 'View failed' });
+      }
+    },
+
     async verifyObject(req, res) {
       const obj = await store.getObject(String(req.params.objectId));
       if (!obj) {
@@ -729,6 +747,26 @@ export function createStorageController(cfg) {
         success: true,
         message: 'Object visibility updated',
         data: { object_id: obj.id, is_public: isPublic },
+      });
+    },
+
+    async updateObjectViewable(req, res) {
+      const obj = await store.getObject(String(req.params.objectId));
+      if (!obj) {
+        res.status(404).json({ success: false, message: 'Object not found' });
+        return;
+      }
+      if (obj.owner_id !== req.user.id && req.user.role !== 'admin') {
+        res.status(403).json({ success: false, message: 'Not authorized' });
+        return;
+      }
+
+      const isViewable = Boolean(req.body?.is_viewable);
+      await store.setObjectViewable(obj.id, isViewable);
+      res.json({
+        success: true,
+        message: 'Object watch access updated',
+        data: { object_id: obj.id, is_viewable: isViewable },
       });
     },
 

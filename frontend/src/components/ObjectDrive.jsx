@@ -6,6 +6,7 @@ import {
   FileText,
   FolderPlus,
   Globe,
+  Link2,
   Lock,
   Search,
   ShieldCheck,
@@ -39,8 +40,10 @@ export default function ObjectDrive({
   setDragActive,
   onUploadFile,
   onToggleVisibility,
+  onToggleViewable,
   onPreview,
   onCopyPublicUrl,
+  onCopyViewUrl,
   onVerify,
   onDownload,
   onDeleteObject,
@@ -191,6 +194,7 @@ export default function ObjectDrive({
                 <th className="py-2.5 pr-4">Distribution</th>
                 <th className="py-2.5 pr-4">SHA-256</th>
                 <th className="py-2.5 pr-4">ACL</th>
+                <th className="py-2.5 pr-4">Watch</th>
                 <th className="py-2.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -224,6 +228,20 @@ export default function ObjectDrive({
                               {o.is_public ? 'Public' : 'Private'}
                             </button>
                           </td>
+                          <td className="py-3 pr-4">
+                            <button
+                              onClick={() => onToggleViewable(o)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium cursor-pointer transition ${
+                                o.is_viewable
+                                  ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                              }`}
+                              title="Toggle selective watch/view link"
+                            >
+                              <Eye className="w-3 h-3" />
+                              {o.is_viewable ? 'Watch ON' : 'Watch OFF'}
+                            </button>
+                          </td>
                           <td className="py-3 text-right space-x-1">
                             <button
                               onClick={() => onPreview(o)}
@@ -232,6 +250,15 @@ export default function ObjectDrive({
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
+                            {o.is_viewable && (
+                              <button
+                                onClick={() => onCopyViewUrl(o)}
+                                className="p-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-500/15 text-sky-600 dark:text-sky-400 cursor-pointer transition"
+                                title="Copy watch/view link"
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             {o.is_public && (
                               <button
                                 onClick={() => onCopyPublicUrl(o)}

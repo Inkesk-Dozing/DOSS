@@ -140,6 +140,11 @@ async function request(path, token, init) {
             method: 'PATCH',
             body: JSON.stringify({ is_public }),
           }),
+        toggleViewable: (token, objectId, is_viewable) =>
+          request(`/api/objects/${objectId}/viewable`, token, {
+            method: 'PATCH',
+            body: JSON.stringify({ is_viewable }),
+          }),
         deleteObject: (token, objectId) =>
           request(`/api/objects/${objectId}`, token, { method: 'DELETE' }),
         listNodes: (token) => request('/api/admin/nodes', token),

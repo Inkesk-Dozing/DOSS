@@ -244,6 +244,12 @@ export default function App() {
     notify('Public download link copied');
   }
 
+  function copyViewUrl(obj) {
+    const base = api.baseUrl || window.location.origin;
+    navigator.clipboard.writeText(`${base}/api/public/objects/${obj.id}/view`);
+    notify('Watch/view link copied');
+  }
+
   async function handlePreview(obj) {
     if (!token) return;
     setPreviewTarget(obj);
@@ -381,8 +387,12 @@ export default function App() {
                   onToggleVisibility={(o) =>
                     api.toggleVisibility(token, o.id, !o.is_public).then(() => selectBucket(selectedBucket))
                   }
+                  onToggleViewable={(o) =>
+                    api.toggleViewable(token, o.id, !o.is_viewable).then(() => selectBucket(selectedBucket))
+                  }
                   onPreview={handlePreview}
                   onCopyPublicUrl={copyPublicUrl}
+                  onCopyViewUrl={copyViewUrl}
                   onVerify={handleVerify}
                   onDownload={(o) => api.downloadObject(token, o.id, o.key)}
                   onDeleteObject={(id) => api.deleteObject(token, id).then(() => loadAll(token, user.role))}

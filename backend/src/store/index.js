@@ -140,6 +140,12 @@ export class InMemoryMetadataStore {
     obj.is_public = isPublic;
   }
 
+  async setObjectViewable(objectId, isViewable) {
+    const obj = this.objects.get(objectId);
+    if (!obj) throw new Error('Object not found');
+    obj.is_viewable = isViewable;
+  }
+
   async deleteObject(objectId) {
     this.objects.delete(objectId);
     this.chunks.delete(objectId);
@@ -433,6 +439,7 @@ export class MongoMetadataStore {
       chunk_count: Number(d.chunk_count),
       replication_factor: Number(d.replication_factor),
       is_public: Boolean(d.is_public),
+      is_viewable: Boolean(d.is_viewable),
       created_at: new Date(d.created_at).toISOString(),
     }));
   }
@@ -451,6 +458,7 @@ export class MongoMetadataStore {
       chunk_count: Number(d.chunk_count),
       replication_factor: Number(d.replication_factor),
       is_public: Boolean(d.is_public),
+      is_viewable: Boolean(d.is_viewable),
       created_at: new Date(d.created_at).toISOString(),
     };
   }
@@ -472,6 +480,10 @@ export class MongoMetadataStore {
 
   async setObjectVisibility(objectId, isPublic) {
     await ObjectModel.updateOne({ _id: objectId }, { $set: { is_public: isPublic } });
+  }
+
+  async setObjectViewable(objectId, isViewable) {
+    await ObjectModel.updateOne({ _id: objectId }, { $set: { is_viewable: isViewable } });
   }
 
   async deleteObject(objectId) {
@@ -706,6 +718,7 @@ export class MongoMetadataStore {
       content_type: d.content_type,
       size_bytes: Number(d.size_bytes),
       is_public: Boolean(d.is_public),
+      is_viewable: Boolean(d.is_viewable),
       total_chunks: Number(d.total_chunks),
       parts: (d.parts || []).map((p) => ({
         id: p.id,
