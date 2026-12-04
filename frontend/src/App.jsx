@@ -26,6 +26,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [liveConnected, setLiveConnected] = useState(false);
   const [tab, setTab] = useState('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -310,15 +311,23 @@ export default function App() {
 
   return (
       <div className="min-h-screen flex bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-slate-100 transition-colors">
-        <Sidebar user={user} tab={tab} setTab={setTab} onLogout={logout} />
+      <Sidebar
+        user={user}
+        tab={tab}
+        setTab={setTab}
+        onLogout={logout}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+      />
 
-        <div className="flex-1 min-w-0 flex flex-col">
-          <HeaderBar
-            liveConnected={liveConnected}
-            theme={theme}
-            toggleTheme={toggleTheme}
-            onGoHome={() => setView('landing')}
-          />
+      <div className="flex-1 min-w-0 flex flex-col">
+        <HeaderBar
+          liveConnected={liveConnected}
+          theme={theme}
+          toggleTheme={toggleTheme}
+          onGoHome={() => setView('landing')}
+          onOpenMobile={() => setMobileNavOpen(true)}
+        />
 
           {toast && (
             <div className="fixed bottom-5 right-5 z-50 bg-slate-900 dark:bg-slate-800 border border-emerald-500/40 text-emerald-300 px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium flex items-center gap-2 animate-fade-in">
